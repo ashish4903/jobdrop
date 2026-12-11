@@ -10,6 +10,14 @@ const PATHS = {
   external: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
   back: 'M15 5l-7 7 7 7',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  shield: 'M12 3l7 3v5.5c0 4.4-3 8.2-7 9.5-4-1.3-7-5.1-7-9.5V6l7-3zM9 12l2 2 4-4',
+  sliders: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+  close: 'M6 6l12 12M18 6L6 18',
+  calendar: 'M5 6h14v14H5zM5 10h14M9 4v4M15 4v4',
+  house: 'M4 11l8-6 8 6v9H4zM10 20v-5h4v5',
+  graduation: 'M3 9l9-4 9 4-9 4-9-4zM7 11v4c0 1.5 2.2 3 5 3s5-1.5 5-3v-4',
+  spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
 };
 
 export default function Icon({ name, size = 18 }) {

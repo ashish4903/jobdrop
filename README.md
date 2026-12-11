@@ -62,6 +62,10 @@ SMTP server under Authentication > Emails.
 | `VITE_SUPABASE_ANON_KEY` | Supabase public anon key |
 | `VITE_WHATSAPP_CHANNEL_URL` | Optional WhatsApp Channel link; the banner is hidden while empty |
 
+## Credits
+
+- [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Mathieu Triay, SIL Open Font License 1.1, bundled via Fontsource.
+
 ## Hosting
 
 Deployed on Vercel's free Hobby plan, which is for non-commercial use. `vercel.json` sends every

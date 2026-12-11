@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- "Sunrise" design: a sunrise sky with a rising sun and hills behind the top of each page (dusk in dark mode), the Bricolage Grotesque display font, colourful company letter badges, swipeable field chips with counts, "New" and "closing soon" labels, live counts in the hero, a filter panel, cards that lift and fade in, an always-visible Apply and WhatsApp bar on phones, illustrated empty states and a redesigned About page.
 - Site shell: header, footer, home page, About page and a not-found page, with mobile-first light and dark styles.
 - Database setup (`supabase/schema.sql`): jobs table, admin list, poster storage, and security rules so only the admin can add or change jobs.
 - A safety notice against fake job offers that ask for money.
@@ -11,3 +12,6 @@
 - Job page: details, an Apply button (company link, email or the original post), Share on WhatsApp, Copy link and the original post link.
 - Jobs past their last date to apply disappear by themselves.
 - Admin page (`/admin`): email-link sign-in for the admin only; add, edit, close, reopen and delete jobs; paste a LinkedIn post to fill the form (with a warning about phone numbers); duplicate warning; optional hiring poster, shrunk to WebP in the browser; share right after publishing.
+
+### Fixed
+- The paste helper now files SRE, cloud, mobile and security roles under Software.

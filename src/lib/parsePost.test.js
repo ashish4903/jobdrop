@@ -45,6 +45,9 @@ describe('field guesses', () => {
   it('guesses the field from the title first', () => {
     expect(guessCategory('Data Analyst', 'We use Python')).toBe('data');
     expect(guessCategory('React Developer')).toBe('software');
+    expect(guessCategory('SRE III')).toBe('software');
+    expect(guessCategory('Site Reliability Engineer')).toBe('software');
+    expect(guessCategory('Cloud Engineer (AWS)')).toBe('software');
     expect(guessCategory('UI/UX Designer')).toBe('design');
     expect(guessCategory('HR Recruiter')).toBe('hr');
     expect(guessCategory('Executive', 'customer support voice process')).toBe('support');
