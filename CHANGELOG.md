@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- Shared job links show a preview card (title, company, location, type, experience, last date and a JobDrop image) in WhatsApp and other apps.
+- Job pages carry Google for Jobs data (JobPosting), so openings can appear in Google's job search; closed or expired jobs answer 404 with noindex.
+- `/sitemap.xml` with every open job, and `/robots.txt` keeping `/admin` out of search engines.
+- A daily GitHub Action keeps the free Supabase project from pausing.
 - "Sunrise" design: a sunrise sky with a rising sun and hills behind the top of each page (dusk in dark mode), the Bricolage Grotesque display font, colourful company letter badges, swipeable field chips with counts, "New" and "closing soon" labels, live counts in the hero, a filter panel, cards that lift and fade in, an always-visible Apply and WhatsApp bar on phones, illustrated empty states and a redesigned About page.
 - Site shell: header, footer, home page, About page and a not-found page, with mobile-first light and dark styles.
 - Database setup (`supabase/schema.sql`): jobs table, admin list, poster storage, and security rules so only the admin can add or change jobs.

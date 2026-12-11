@@ -61,6 +61,15 @@ SMTP server under Authentication > Emails.
 | `VITE_SUPABASE_URL` | Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Supabase public anon key |
 | `VITE_WHATSAPP_CHANNEL_URL` | Optional WhatsApp Channel link; the banner is hidden while empty |
+| `SITE_URL` | Optional public address (e.g. a custom domain) for links in previews and the sitemap; defaults to the address the request came to |
+| `SITE_COUNTRY` | Optional two-letter country code for Google job data; defaults to `IN` |
+
+## Previews and search
+
+- `api/job.js` serves `/job/<id>` as the normal app, with the job's title and details in the page's preview tags (WhatsApp, LinkedIn, Facebook) and Google for Jobs data (`JobPosting`). Closed or expired jobs answer 404 with `noindex`.
+- `api/sitemap.js` (`/sitemap.xml`) lists every open job; `api/robots.js` (`/robots.txt`) keeps `/admin` out of search results.
+- `.github/workflows/keep-alive.yml` loads the sitemap once a day so the free Supabase project never pauses. GitHub stops scheduled workflows after 60 days without commits; re-enable it in the Actions tab if that happens.
+- If the site moves to a custom domain, update the `og:url`/`og:image` addresses in `index.html` and set `SITE_URL`.
 
 ## Credits
 
