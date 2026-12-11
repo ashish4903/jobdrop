@@ -4,12 +4,13 @@ import CategoryChips from './CategoryChips.jsx';
 import EmptyArt from './EmptyArt.jsx';
 import Filters from './Filters.jsx';
 import JobCard from './JobCard.jsx';
+import QuickFilters from './QuickFilters.jsx';
 import SearchBox from './SearchBox.jsx';
 import { useJobs } from '../lib/useJobs.js';
 import { navigate } from '../lib/router.js';
 import { hasBackend } from '../lib/config.js';
 import { postedToday } from '../lib/brand.js';
-import { filterJobs, filtersFromQuery, filtersToSearch, isOpen, locations } from '../lib/jobs.js';
+import { filterJobs, filtersFromQuery, filtersToSearch, isOpen, locations, sortJobs } from '../lib/jobs.js';
 
 function Skeleton() {
   return (
@@ -39,7 +40,7 @@ export default function Home({ query }) {
   const search = query.toString();
   const filters = useMemo(() => filtersFromQuery(new URLSearchParams(search)), [search]);
   const open = useMemo(() => (jobs || []).filter(j => isOpen(j)), [jobs]);
-  const shown = useMemo(() => filterJobs(open, filters), [open, filters]);
+  const shown = useMemo(() => sortJobs(filterJobs(open, filters), filters.sort), [open, filters]);
   const places = useMemo(() => locations(open), [open]);
   const fresh = useMemo(() => open.filter(j => postedToday(j)).length, [open]);
   const setFilters = f => navigate(`/${filtersToSearch(f)}`, { replace: true });
@@ -60,7 +61,7 @@ export default function Home({ query }) {
   } else if (!shown.length) {
     body = (
       <Message title="No jobs match" text="Try fewer filters or a different word."
-        action={<button type="button" className="button" onClick={() => setFilters({})}>Clear filters</button>} />
+        action={<button type="button" className="button" onClick={() => setFilters({ sort: filters.sort })}>Clear filters</button>} />
     );
   } else {
     body = (
@@ -89,6 +90,7 @@ export default function Home({ query }) {
       <div className="wrap content">
         <ChannelBanner />
         {open.length > 0 && <CategoryChips jobs={open} value={filters.cat} onChange={set('cat')} />}
+        {open.length > 0 && <QuickFilters filters={filters} onChange={setFilters} />}
         {open.length > 0 && <Filters filters={filters} locations={places} onChange={setFilters} />}
         {open.length > 0 && shown.length > 0 && shown.length !== open.length && (
           <p className="count muted" aria-live="polite">{shown.length} of {open.length} jobs</p>

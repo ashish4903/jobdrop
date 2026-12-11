@@ -8,12 +8,13 @@ import Footer from './components/Footer.jsx';
 import Home from './components/Home.jsx';
 import About from './components/About.jsx';
 import JobPage from './components/JobPage.jsx';
+import Saved from './components/Saved.jsx';
 import NotFound from './components/NotFound.jsx';
 
 // The admin pages (and the Supabase library they use) load only on /admin.
 const Admin = lazy(() => import('./admin/Admin.jsx'));
 
-const TITLES = { home: `${SITE_NAME} · Fresh job openings`, about: `About · ${SITE_NAME}`, admin: `Admin · ${SITE_NAME}` };
+const TITLES = { home: `${SITE_NAME} · Fresh job openings`, about: `About · ${SITE_NAME}`, saved: `Saved jobs · ${SITE_NAME}`, admin: `Admin · ${SITE_NAME}` };
 
 export default function App() {
   const route = useRoute();
@@ -27,6 +28,7 @@ export default function App() {
   if (route.page === 'home') page = <Home query={route.query} />;
   else if (route.page === 'job') page = <JobPage key={route.id} id={route.id} />;
   else if (route.page === 'about') page = <About />;
+  else if (route.page === 'saved') page = <Saved />;
   else if (route.page === 'admin') page = <div className="wrap"><Suspense fallback={<p className="muted">Loading…</p>}><Admin query={route.query} /></Suspense></div>;
   else page = <div className="wrap"><NotFound /></div>;
 

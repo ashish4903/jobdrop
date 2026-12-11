@@ -6,13 +6,15 @@ import LinkedText from './LinkedText.jsx';
 import ShareButtons from './ShareButtons.jsx';
 import SafetyNote from './SafetyNote.jsx';
 import NotFound from './NotFound.jsx';
-import { useJob } from '../lib/useJobs.js';
+import JobCard from './JobCard.jsx';
+import SaveButton from './SaveButton.jsx';
+import { useJob, useJobs } from '../lib/useJobs.js';
 import { posterUrl } from '../lib/api.js';
 import { SITE_NAME } from '../lib/config.js';
 import { CATEGORY_EMOJI, isNew } from '../lib/brand.js';
 import {
   CATEGORIES, EXPERIENCE, JOB_TYPES, WORK_MODES, applyLink, daysLeft, deadlineLabel, isOpen, postedLabel,
-  safeUrl, shareText, whatsappUrl,
+  safeUrl, shareText, similarJobs, whatsappUrl,
 } from '../lib/jobs.js';
 
 const shortDate = ymd => new Date(`${ymd}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -38,6 +40,7 @@ function ApplyButton({ apply, className = '' }) {
 
 export default function JobPage({ id }) {
   const { job, error, loading } = useJob(id);
+  const { jobs: all } = useJobs();
 
   useEffect(() => {
     if (job) document.title = `${job.title} at ${job.company} · ${SITE_NAME}`;
@@ -60,6 +63,7 @@ export default function JobPage({ id }) {
   const poster = posterUrl(job.poster_path);
   const url = `${window.location.origin}/job/${job.id}`;
   const soon = daysLeft(job) <= 3;
+  const similar = similarJobs(job, (all || []).filter(j => isOpen(j)));
 
   return (
     <article className="job-page wrap">
@@ -68,11 +72,12 @@ export default function JobPage({ id }) {
       <header className="job-hero card">
         <div className="job-hero-top">
           <Avatar name={job.company} size="lg" />
-          <div>
+          <div className="job-hero-head">
             {isNew(job) && <span className="badge-new">New</span>}
             <h1>{job.title}</h1>
             <p className="company">{job.company}</p>
           </div>
+          <SaveButton job={job} />
         </div>
         <ul className="tags">
           <li><span aria-hidden="true">{CATEGORY_EMOJI[job.category]}</span> {CATEGORIES[job.category]}</li>
@@ -123,6 +128,13 @@ export default function JobPage({ id }) {
           </p>
         )}
       </section>
+
+      {similar.length > 0 && (
+        <section className="similar">
+          <h2>Similar openings</h2>
+          <ul className="job-list">{similar.map((j, i) => <JobCard key={j.id} job={j} index={i} />)}</ul>
+        </section>
+      )}
 
       <SafetyNote />
 

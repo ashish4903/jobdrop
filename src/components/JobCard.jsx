@@ -1,6 +1,7 @@
 import Link from './Link.jsx';
 import Icon from './Icon.jsx';
 import Avatar from './Avatar.jsx';
+import SaveButton from './SaveButton.jsx';
 import { EXPERIENCE, JOB_TYPES, WORK_MODES, deadlineLabel, daysLeft, postedLabel } from '../lib/jobs.js';
 import { isNew } from '../lib/brand.js';
 
@@ -15,9 +16,9 @@ export default function JobCard({ job, index = 0 }) {
           <h2 className="job-title">
             <Link to={`/job/${job.id}`}>{job.title}</Link>
           </h2>
-          <p className="company">{job.company}</p>
+          <p className="company">{job.company}{isNew(job) && <span className="badge-new">New</span>}</p>
         </div>
-        {isNew(job) && <span className="badge-new">New</span>}
+        <SaveButton job={job} />
       </div>
       <ul className="tags">
         {job.location && <li><Icon name="pin" size={14} />{job.location}</li>}
@@ -28,7 +29,7 @@ export default function JobCard({ job, index = 0 }) {
       <div className="card-foot">
         <span className="muted">{postedLabel(job.created_at)}</span>
         <span className={soon ? 'deadline soon' : 'deadline'}>
-          {soon ? '🔥' : <Icon name="clock" size={14} />} {deadlineLabel(job)}
+          {soon ? <span aria-hidden="true">🔥</span> : <Icon name="clock" size={14} />} {deadlineLabel(job)}
         </span>
       </div>
     </li>

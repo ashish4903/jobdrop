@@ -10,6 +10,7 @@ export function parseRoute(path = '/', search = '') {
   const query = new URLSearchParams(search);
   if (clean === '/') return { page: 'home', query };
   if (clean === '/about') return { page: 'about', query };
+  if (clean === '/saved') return { page: 'saved', query };
   if (clean === '/admin') return { page: 'admin', query };
   const job = new RegExp(`^/job/(${UUID})$`, 'i').exec(clean);
   if (job) return { page: 'job', id: job[1].toLowerCase(), query };

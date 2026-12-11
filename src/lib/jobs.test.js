@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { JOBS } from '../../test/jobs.fixture.js';
 import {
   applyLink, daysLeft, deadlineLabel, filterJobs, filtersFromQuery, filtersToSearch, isOpen, locations,
-  postedLabel, safeUrl, shareText, whatsappUrl,
+  postedLabel, safeUrl, shareText, similarJobs, sortJobs, whatsappUrl,
 } from './jobs.js';
 
 const [dev, intern, support] = JOBS;
@@ -89,5 +89,30 @@ describe('applying and sharing', () => {
     expect(text).toBe('*Data Analyst Intern* at Sample Analytics\n📍 Mumbai, Pune\n💼 Internship · Fresher\nApply here: https://jobdrop.example/job/2');
     expect(shareText(support, 'u')).toContain('📍 Remote');
     expect(whatsappUrl('a b&c')).toBe('https://wa.me/?text=a%20b%26c');
+  });
+});
+
+describe('quick filters, sorting and similar jobs', () => {
+  it('filters to jobs closing within 7 days', () => {
+    const f = { soon: '1', on: ON };
+    expect(filterJobs(JOBS, f).map(j => j.title)).toEqual(['Customer Support Executive']);
+  });
+
+  it('sorts newest first or closing soonest first', () => {
+    expect(sortJobs(JOBS).map(j => j.title)).toEqual(['Data Analyst Intern', 'Frontend Developer', 'Customer Support Executive']);
+    expect(sortJobs(JOBS, 'closing').map(j => j.title)).toEqual(['Customer Support Executive', 'Frontend Developer', 'Data Analyst Intern']);
+  });
+
+  it('suggests similar jobs by field, city, level and skills', () => {
+    const more = [
+      ...JOBS,
+      { ...dev, id: 'a', title: 'React Engineer', created_at: '2026-12-09T00:00:00Z' },
+      { ...dev, id: 'b', title: 'Chef', category: 'other', location: 'Delhi', experience: '5+', skills: [], work_mode: 'onsite' },
+    ];
+    const titles = similarJobs(dev, more).map(j => j.title);
+    expect(titles[0]).toBe('React Engineer');
+    expect(titles).toContain('Data Analyst Intern'); // shares Pune
+    expect(titles).not.toContain('Chef');
+    expect(titles).not.toContain('Frontend Developer'); // never itself
   });
 });

@@ -49,7 +49,10 @@ export function deadlineLabel(job, on = today()) {
 
 // ----- Filters (kept in the URL so a filtered list can be shared) -----
 
-export const FILTER_KEYS = ['q', 'type', 'mode', 'exp', 'cat', 'loc'];
+export const FILTER_KEYS = ['q', 'type', 'mode', 'exp', 'cat', 'loc', 'soon', 'sort'];
+
+/** "Closing soon" means 7 days or fewer left to apply. */
+export const SOON_DAYS = 7;
 
 export function filtersFromQuery(query) {
   const f = {};
@@ -76,6 +79,7 @@ export function matches(job, filters) {
   if (filters.exp && job.experience !== filters.exp) return false;
   if (filters.cat && job.category !== filters.cat) return false;
   if (filters.loc && !norm(job.location).includes(norm(filters.loc))) return false;
+  if (filters.soon && !((daysLeft(job, filters.on) ?? 99) <= SOON_DAYS)) return false;
   if (filters.q) {
     const hay = norm([job.title, job.company, job.location, CATEGORIES[job.category], ...(job.skills || [])].join(' '));
     return norm(filters.q).split(/\s+/).filter(Boolean).every(w => hay.includes(w));
@@ -84,6 +88,40 @@ export function matches(job, filters) {
 }
 
 export const filterJobs = (jobs, filters) => jobs.filter(j => matches(j, filters));
+
+/** Newest first (default), or the ones closing soonest first. */
+export function sortJobs(jobs, sort) {
+  const list = [...jobs];
+  if (sort === 'closing') {
+    list.sort((a, b) => String(a.expires_on).localeCompare(String(b.expires_on)) || String(b.created_at).localeCompare(String(a.created_at)));
+  } else {
+    list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  }
+  return list;
+}
+
+const cities = job => String(job.location || '').split(/[,/|]| or /).map(c => norm(c.trim())).filter(Boolean);
+
+/** Up to n other jobs most like this one: same field, same city, same level, shared skills. */
+export function similarJobs(job, jobs, n = 3) {
+  const mine = new Set(cities(job));
+  const skills = new Set((job.skills || []).map(norm));
+  return jobs
+    .filter(j => j.id !== job.id)
+    .map(j => {
+      let score = 0;
+      if (j.category === job.category && job.category !== 'other') score += 3;
+      if (cities(j).some(c => mine.has(c))) score += 2;
+      if (j.work_mode === 'remote' && job.work_mode === 'remote') score += 2;
+      if (j.experience === job.experience) score += 1;
+      score += Math.min(3, (j.skills || []).filter(s => skills.has(norm(s))).length);
+      return { j, score };
+    })
+    .filter(x => x.score >= 2)
+    .sort((a, b) => b.score - a.score || String(b.j.created_at).localeCompare(String(a.j.created_at)))
+    .slice(0, n)
+    .map(x => x.j);
+}
 
 /** Cities that appear in the list, most common first, for the location filter. */
 export function locations(jobs) {
