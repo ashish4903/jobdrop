@@ -5,6 +5,7 @@ import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import Home from './components/Home.jsx';
 import About from './components/About.jsx';
+import JobPage from './components/JobPage.jsx';
 import NotFound from './components/NotFound.jsx';
 
 const TITLES = { home: `${SITE_NAME} · Fresh job openings`, about: `About · ${SITE_NAME}` };
@@ -13,11 +14,13 @@ export default function App() {
   const route = useRoute();
 
   useEffect(() => {
-    document.title = TITLES[route.page] || SITE_NAME;
+    // Job pages set their own title once the job has loaded.
+    if (route.page !== 'job') document.title = TITLES[route.page] || SITE_NAME;
   }, [route.page]);
 
   let page;
-  if (route.page === 'home') page = <Home />;
+  if (route.page === 'home') page = <Home query={route.query} />;
+  else if (route.page === 'job') page = <JobPage key={route.id} id={route.id} />;
   else if (route.page === 'about') page = <About />;
   else page = <NotFound />;
 
@@ -26,7 +29,7 @@ export default function App() {
       <a className="skip" href="#main">Skip to content</a>
       <Header page={route.page} />
       <main id="main" className="wrap">{page}</main>
-      <Footer />
+      <Footer page={route.page} />
     </>
   );
 }
