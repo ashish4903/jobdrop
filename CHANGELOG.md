@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- Save jobs with a heart on any card or job page; a Saved page (`/saved`) with a count in the header. Saved jobs stay on the visitor's device only.
+- Quick filters (Fresher-friendly, Remote, Internships, Closing soon) and a sort by newest or closing soon, all kept in the URL.
+- "Similar openings" at the bottom of each job page (same field, city, level or skills).
+- An Admin link in the header, shown only on a device where the admin has signed in.
 - Shared job links show a preview card (title, company, location, type, experience, last date and a JobDrop image) in WhatsApp and other apps.
 - Job pages carry Google for Jobs data (JobPosting), so openings can appear in Google's job search; closed or expired jobs answer 404 with noindex.
 - `/sitemap.xml` with every open job, and `/robots.txt` keeping `/admin` out of search engines.

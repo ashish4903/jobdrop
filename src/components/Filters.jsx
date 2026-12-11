@@ -14,13 +14,14 @@ function Select({ id, label, value, options, onChange }) {
   );
 }
 
-/** "More filters" panel: type, experience, location and work mode. */
+/** "Filters" panel (type, experience, location, work mode) and the sort order. */
 export default function Filters({ filters, locations, onChange }) {
   const set = key => value => onChange({ ...filters, [key]: value || undefined });
   const active = ['type', 'exp', 'loc', 'mode'].filter(k => filters[k]).length;
   const [open, setOpen] = useState(active > 0);
   const locs = Object.fromEntries(locations.map(l => [l, l]));
   if (filters.loc && !locs[filters.loc]) locs[filters.loc] = filters.loc;
+  const anyFilter = Object.entries(filters).some(([k, v]) => k !== 'sort' && v);
 
   return (
     <div className="filters">
@@ -28,9 +29,16 @@ export default function Filters({ filters, locations, onChange }) {
         <button type="button" className="filter-toggle" aria-expanded={open} aria-controls="filter-panel" onClick={() => setOpen(o => !o)}>
           <Icon name="sliders" />Filters{active > 0 && <span className="dot-count">{active}</span>}
         </button>
-        {Object.values(filters).some(Boolean) && (
-          <button type="button" className="link-button" onClick={() => onChange({})}>Clear all</button>
+        {anyFilter && (
+          <button type="button" className="link-button" onClick={() => onChange({ sort: filters.sort })}>Clear all</button>
         )}
+        <label className="sort">
+          <span className="sr-only">Sort jobs</span>
+          <select value={filters.sort || ''} onChange={e => set('sort')(e.target.value)}>
+            <option value="">Newest first</option>
+            <option value="closing">Closing soon first</option>
+          </select>
+        </label>
       </div>
       {open && (
         <div id="filter-panel" className="filter-panel">

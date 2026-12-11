@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
 import { isAdmin } from './adminApi.js';
 import { hasBackend } from '../lib/config.js';
+import { setAdminHint } from '../lib/saved.js';
 import Login from './Login.jsx';
 import AdminJobs from './AdminJobs.jsx';
 import JobForm from './JobForm.jsx';
@@ -39,7 +40,11 @@ export default function Admin({ query }) {
     if (!userId) return undefined;
     let alive = true;
     isAdmin()
-      .then(ok => alive && setAdmin({ user: userId, ok, error: '' }))
+      .then(ok => {
+        if (!alive) return;
+        setAdmin({ user: userId, ok, error: '' });
+        setAdminHint(ok); // shows the Admin link in the header on this device only
+      })
       .catch(e => alive && setAdmin({ user: userId, ok: null, error: e.message }));
     return () => { alive = false; };
   }, [userId]);
@@ -48,7 +53,10 @@ export default function Admin({ query }) {
   if (session === undefined) return <p className="muted">Loading…</p>;
   if (!session) return <Login />;
 
-  const signOut = () => supabase().auth.signOut();
+  const signOut = () => {
+    setAdminHint(false);
+    supabase().auth.signOut();
+  };
   const bar = (
     <div className="admin-bar">
       <span className="muted small">Signed in as {session.user.email}</span>
