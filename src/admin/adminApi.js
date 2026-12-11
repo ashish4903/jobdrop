@@ -1,0 +1,73 @@
+// Everything the admin reads and writes. Row-level security on the server
+// decides what is allowed; these calls only work for a signed-in admin.
+import { supabase } from './supabase.js';
+import { JOB_FIELDS } from '../lib/api.js';
+
+const fail = error => {
+  if (error) throw new Error(error.message || 'Request failed');
+};
+
+export async function isAdmin() {
+  const { data, error } = await supabase().rpc('is_admin');
+  fail(error);
+  return data === true;
+}
+
+/** Every job (open, closed and expired), newest first. */
+export async function listAllJobs() {
+  const { data, error } = await supabase().from('jobs').select(JOB_FIELDS).order('created_at', { ascending: false }).limit(1000);
+  fail(error);
+  return data;
+}
+
+export async function getJob(id) {
+  const { data, error } = await supabase().from('jobs').select(JOB_FIELDS).eq('id', id).maybeSingle();
+  fail(error);
+  return data;
+}
+
+export async function createJob(row) {
+  const { data, error } = await supabase().from('jobs').insert(row).select(JOB_FIELDS).single();
+  fail(error);
+  return data;
+}
+
+export async function updateJob(id, row) {
+  const { data, error } = await supabase().from('jobs').update(row).eq('id', id).select(JOB_FIELDS).single();
+  fail(error);
+  return data;
+}
+
+export async function deleteJob(job) {
+  const { error } = await supabase().from('jobs').delete().eq('id', job.id);
+  fail(error);
+  if (job.poster_path) await removePoster(job.poster_path).catch(() => {});
+}
+
+/** Jobs that already use this apply link or original post (excluding the one being edited). */
+export async function findDuplicates({ apply_url, source_url }, exceptId) {
+  const ors = [];
+  if (apply_url) ors.push(`apply_url.eq.${JSON.stringify(apply_url)}`);
+  if (source_url) ors.push(`source_url.eq.${JSON.stringify(source_url)}`);
+  if (!ors.length) return [];
+  let q = supabase().from('jobs').select('id,title,company,status,expires_on').or(ors.join(',')).limit(5);
+  if (exceptId) q = q.neq('id', exceptId);
+  const { data, error } = await q;
+  fail(error);
+  return data;
+}
+
+export async function uploadPoster(blob) {
+  const now = new Date();
+  const path = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.webp`;
+  const { error } = await supabase().storage.from('posters').upload(path, blob, {
+    contentType: 'image/webp', cacheControl: '31536000', upsert: false,
+  });
+  fail(error);
+  return path;
+}
+
+export async function removePoster(path) {
+  const { error } = await supabase().storage.from('posters').remove([path]);
+  fail(error);
+}

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { useRoute } from './lib/router.js';
 import { SITE_NAME } from './lib/config.js';
 import Header from './components/Header.jsx';
@@ -8,7 +8,10 @@ import About from './components/About.jsx';
 import JobPage from './components/JobPage.jsx';
 import NotFound from './components/NotFound.jsx';
 
-const TITLES = { home: `${SITE_NAME} · Fresh job openings`, about: `About · ${SITE_NAME}` };
+// The admin pages (and the Supabase library they use) load only on /admin.
+const Admin = lazy(() => import('./admin/Admin.jsx'));
+
+const TITLES = { home: `${SITE_NAME} · Fresh job openings`, about: `About · ${SITE_NAME}`, admin: `Admin · ${SITE_NAME}` };
 
 export default function App() {
   const route = useRoute();
@@ -22,6 +25,7 @@ export default function App() {
   if (route.page === 'home') page = <Home query={route.query} />;
   else if (route.page === 'job') page = <JobPage key={route.id} id={route.id} />;
   else if (route.page === 'about') page = <About />;
+  else if (route.page === 'admin') page = <Suspense fallback={<p className="muted">Loading…</p>}><Admin query={route.query} /></Suspense>;
   else page = <NotFound />;
 
   return (

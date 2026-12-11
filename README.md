@@ -30,8 +30,29 @@ npm run dev
 4. From **Project Settings > API**, copy the project URL and the `anon` public key into `.env`
    (and into the Vercel project's environment variables). Never use the `service_role` key here.
 
+5. In **Authentication > URL Configuration**, set **Site URL** to the live site
+   (e.g. `https://jobdrop-rho.vercel.app`) and add `https://<your-site>/admin` to **Redirect URLs**
+   (plus `http://localhost:5173/admin` for local work). Sign-in links only go to these addresses.
+
 The `anon` key is public by design. What protects the data is row-level security in
 `schema.sql`: visitors can only read open jobs, and only admins can add or change them.
+
+## Adding jobs
+
+Open `/admin`, enter the admin email and open the sign-in link from that email.
+
+1. **+ Add job**, paste the post's text and press **Fill the form**. Check every field: the
+   helper only guesses from patterns, and warns about phone numbers in the text.
+2. Paste the original post's link (on LinkedIn: Share > Copy link).
+3. Optionally add the company's own hiring poster. It's resized and saved as WebP under 200 KB.
+4. **Publish**, then share the link to WhatsApp from the next screen.
+
+Jobs can be edited, closed (hidden but kept), reopened or deleted from the list. A warning appears
+if the same apply link or original post is already on the site.
+
+Supabase's built-in email service only sends a few emails per hour, and only to addresses of
+people in your Supabase organization. That's enough for one admin. For more, add your own
+SMTP server under Authentication > Emails.
 
 ## Settings
 
