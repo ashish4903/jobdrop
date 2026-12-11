@@ -1,0 +1,164 @@
+/* JobDrop: all styles. Mobile-first; wider screens add to these rules.
+   System fonts keep the page light on slow mobile data. */
+
+/* ---------- Tokens ---------- */
+:root {
+  color-scheme: light dark;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+
+  --bg: #f5f7f6;
+  --surface: #ffffff;
+  --surface-2: #eef3f1;
+  --ink: #17201e;
+  --muted: #55615e;
+  --line: #dbe3e0;
+  --brand: #0b6e64;
+  --brand-ink: #085a52;
+  --on-brand: #ffffff;
+  --accent: #f4b740;
+  --warn-bg: #fff6e0;
+  --warn-ink: #6b4a00;
+  --focus: #1f6feb;
+
+  --radius: 16px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgb(16 24 22 / .06), 0 4px 16px rgb(16 24 22 / .06);
+  --wrap: 1080px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1514;
+    --surface: #172120;
+    --surface-2: #1e2a28;
+    --ink: #e6eeec;
+    --muted: #a3b2ae;
+    --line: #2b3a37;
+    --brand: #3cc4b2;
+    --brand-ink: #6fd9cb;
+    --on-brand: #06201c;
+    --warn-bg: #2d2412;
+    --warn-ink: #f3d79a;
+    --focus: #79b8ff;
+    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 4px 16px rgb(0 0 0 / .25);
+  }
+}
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 var(--font);
+}
+
+#root { display: contents; }
+
+h1, h2, h3 { line-height: 1.2; margin: 0 0 .5em; }
+h1 { font-size: 1.6rem; letter-spacing: -.01em; }
+h2 { font-size: 1.2rem; }
+p { margin: 0 0 1em; }
+
+a { color: var(--brand-ink); text-underline-offset: 2px; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+.wrap { width: 100%; max-width: var(--wrap); margin: 0 auto; padding: 0 16px; }
+main.wrap { flex: 1; padding-top: 20px; padding-bottom: 32px; }
+
+.muted { color: var(--muted); }
+.small { font-size: .875rem; }
+
+.skip {
+  position: absolute; left: 8px; top: -48px; z-index: 10;
+  padding: 8px 12px; border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--ink);
+}
+.skip:focus { top: 8px; }
+
+/* ---------- Buttons and cards ---------- */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 10px 18px;
+  border: 0; border-radius: 999px;
+  background: var(--brand); color: var(--on-brand);
+  font: 600 1rem var(--font); text-decoration: none; cursor: pointer;
+}
+.button:hover { filter: brightness(1.06); }
+.button.small { min-height: 36px; padding: 6px 14px; font-size: .9rem; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+
+/* ---------- Header and footer ---------- */
+.site-header {
+  position: sticky; top: 0; z-index: 5;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.header-row { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
+
+.brand {
+  display: inline-flex; align-items: center; gap: 8px;
+  color: var(--ink); font-weight: 800; font-size: 1.15rem; text-decoration: none;
+}
+
+.site-header nav { display: flex; gap: 4px; }
+.site-header nav a {
+  padding: 8px 12px; border-radius: 999px;
+  color: var(--muted); font-weight: 600; text-decoration: none;
+}
+.site-header nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); }
+
+.site-footer { border-top: 1px solid var(--line); padding: 20px 0 28px; }
+.site-footer p:last-child { margin: 0; }
+
+/* ---------- Home ---------- */
+.hero { padding: 12px 0 20px; }
+.lead { font-size: 1.05rem; color: var(--muted); }
+
+.channel {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 20px; padding: 14px 16px;
+  border-radius: var(--radius); background: var(--surface-2);
+}
+.channel p { margin: 0; font-weight: 600; }
+
+.empty { text-align: center; padding: 40px 20px; }
+.empty .button { margin-top: 8px; }
+
+/* ---------- Safety note ---------- */
+.safety {
+  padding: 12px 14px; border-radius: var(--radius-sm);
+  background: var(--warn-bg); color: var(--warn-ink);
+  font-size: .925rem;
+}
+.safety.compact { font-size: .85rem; }
+
+/* ---------- Text pages ---------- */
+.prose { max-width: 680px; }
+.prose h2 { margin-top: 1.4em; }
+
+/* ---------- Wider screens ---------- */
+@media (min-width: 720px) {
+  h1 { font-size: 2rem; }
+  .hero { padding: 28px 0 28px; }
+  .lead { font-size: 1.15rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}

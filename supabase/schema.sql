@@ -1,0 +1,153 @@
+-- JobDrop database: run once in Supabase (SQL Editor > New query > paste > Run).
+-- Safe to run again: it only creates what is missing and replaces the policies.
+--
+-- Who can do what (row-level security):
+--   * Anyone: read published jobs that have not expired.
+--   * Admins (listed in public.admins): read everything, add, edit and delete jobs,
+--     and upload posters.
+-- The browser only ever has the public "anon" key; these rules are what protect the data.
+
+-- ---------- Admins ----------
+create table if not exists public.admins (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  added_at timestamptz not null default now()
+);
+alter table public.admins enable row level security;
+-- No policies on purpose: nobody can read or change this table through the API.
+revoke all on public.admins from anon, authenticated;
+
+-- True when the signed-in user is an admin. Runs with the owner's rights so the
+-- policies below can check public.admins without exposing it.
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.admins where user_id = (select auth.uid()));
+$$;
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to anon, authenticated;
+
+-- ---------- Jobs ----------
+create table if not exists public.jobs (
+  id          uuid primary key default gen_random_uuid(),
+  title       text not null check (char_length(title) between 2 and 140),
+  company     text not null check (char_length(company) between 1 and 120),
+  location    text not null default '' check (char_length(location) <= 120),
+  job_type    text not null default 'full-time'
+              check (job_type in ('full-time', 'part-time', 'internship', 'contract')),
+  work_mode   text not null default 'onsite'
+              check (work_mode in ('onsite', 'hybrid', 'remote')),
+  experience  text not null default 'fresher'
+              check (experience in ('fresher', '1-3', '3-5', '5+')),
+  category    text not null default 'other'
+              check (category in ('software', 'data', 'design', 'marketing', 'sales', 'finance',
+                                  'hr', 'operations', 'support', 'engineering', 'healthcare',
+                                  'education', 'other')),
+  skills      text[] not null default '{}' check (cardinality(skills) <= 20),
+  description text not null default '' check (char_length(description) <= 8000),
+  apply_url   text check (apply_url ~ '^https://[^\s]+$' and char_length(apply_url) <= 2000),
+  apply_email text check (apply_email ~* '^[^@\s]+@[^@\s]+\.[a-z]{2,}$' and char_length(apply_email) <= 254),
+  source_url  text check (source_url ~ '^https://[^\s]+$' and char_length(source_url) <= 2000),
+  poster_path text check (char_length(poster_path) <= 200),
+  last_date   date,
+  -- Set by the trigger below: the last date to apply, or 30 days after posting.
+  expires_on  date not null default (current_date + 30),
+  status      text not null default 'published' check (status in ('published', 'closed')),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  -- Every job needs some way to apply or to see the original post.
+  constraint jobs_has_a_way_to_apply
+    check (apply_url is not null or apply_email is not null or source_url is not null)
+);
+
+create index if not exists jobs_open_idx on public.jobs (status, expires_on, created_at desc);
+create index if not exists jobs_apply_url_idx on public.jobs (apply_url);
+create index if not exists jobs_source_url_idx on public.jobs (source_url);
+
+create or replace function public.jobs_set_dates()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  if tg_op = 'INSERT' then
+    new.created_at := now();
+  else
+    new.created_at := old.created_at;
+  end if;
+  new.expires_on := coalesce(new.last_date, (new.created_at)::date + 30);
+  return new;
+end;
+$$;
+
+drop trigger if exists jobs_set_dates on public.jobs;
+create trigger jobs_set_dates
+  before insert or update on public.jobs
+  for each row execute function public.jobs_set_dates();
+
+alter table public.jobs enable row level security;
+
+drop policy if exists "Anyone can read open jobs" on public.jobs;
+create policy "Anyone can read open jobs" on public.jobs
+  for select to anon, authenticated
+  using ((status = 'published' and expires_on >= current_date) or (select public.is_admin()));
+
+drop policy if exists "Admins add jobs" on public.jobs;
+create policy "Admins add jobs" on public.jobs
+  for insert to authenticated
+  with check ((select public.is_admin()));
+
+drop policy if exists "Admins edit jobs" on public.jobs;
+create policy "Admins edit jobs" on public.jobs
+  for update to authenticated
+  using ((select public.is_admin()))
+  with check ((select public.is_admin()));
+
+drop policy if exists "Admins delete jobs" on public.jobs;
+create policy "Admins delete jobs" on public.jobs
+  for delete to authenticated
+  using ((select public.is_admin()));
+
+-- Visitors never write: take the write grants away as well, not just rely on the policies.
+revoke insert, update, delete, truncate on public.jobs from anon;
+grant select on public.jobs to anon;
+grant select, insert, update, delete on public.jobs to authenticated;
+
+-- ---------- Posters ----------
+-- Public bucket: anyone can view a poster by its URL; only admins can upload,
+-- replace or delete. WebP/JPEG/PNG only, at most 300 KB each.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('posters', 'posters', true, 307200, array['image/webp', 'image/jpeg', 'image/png'])
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Admins upload posters" on storage.objects;
+create policy "Admins upload posters" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'posters' and (select public.is_admin()));
+
+drop policy if exists "Admins replace posters" on storage.objects;
+create policy "Admins replace posters" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'posters' and (select public.is_admin()))
+  with check (bucket_id = 'posters' and (select public.is_admin()));
+
+drop policy if exists "Admins delete posters" on storage.objects;
+create policy "Admins delete posters" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'posters' and (select public.is_admin()));
+
+-- ---------- Make yourself the admin ----------
+-- 1. In Authentication > Sign In / Providers, turn off "Allow new users to sign up",
+--    so nobody else can create an account.
+-- 2. In Authentication > Users, choose "Add user" and add your own email.
+-- 3. Run this with that email:
+--      insert into public.admins (user_id)
+--      select id from auth.users where email = 'you@example.com'
+--      on conflict do nothing;

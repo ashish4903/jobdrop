@@ -1,0 +1,32 @@
+import { useEffect } from 'react';
+import { useRoute } from './lib/router.js';
+import { SITE_NAME } from './lib/config.js';
+import Header from './components/Header.jsx';
+import Footer from './components/Footer.jsx';
+import Home from './components/Home.jsx';
+import About from './components/About.jsx';
+import NotFound from './components/NotFound.jsx';
+
+const TITLES = { home: `${SITE_NAME} · Fresh job openings`, about: `About · ${SITE_NAME}` };
+
+export default function App() {
+  const route = useRoute();
+
+  useEffect(() => {
+    document.title = TITLES[route.page] || SITE_NAME;
+  }, [route.page]);
+
+  let page;
+  if (route.page === 'home') page = <Home />;
+  else if (route.page === 'about') page = <About />;
+  else page = <NotFound />;
+
+  return (
+    <>
+      <a className="skip" href="#main">Skip to content</a>
+      <Header page={route.page} />
+      <main id="main" className="wrap">{page}</main>
+      <Footer />
+    </>
+  );
+}
