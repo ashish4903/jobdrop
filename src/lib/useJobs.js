@@ -4,6 +4,11 @@ import { fetchJob, fetchOpenJobs } from './api.js';
 // The list is kept for the visit, so opening a job and coming back is instant.
 let cached = null;
 
+/** Forget the cached list (after the admin adds or changes a job). */
+export function clearJobsCache() {
+  cached = null;
+}
+
 /** { jobs, error, loading, retry } for the open job list. */
 export function useJobs() {
   const [state, setState] = useState(() => ({ jobs: cached, error: null, loading: !cached }));
