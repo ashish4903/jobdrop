@@ -1,24 +1,28 @@
 import { SITE_NAME } from '../lib/config.js';
 
+const POINTS = [
+  ['🔎', 'One place, not fifty groups', `${SITE_NAME} collects openings in one place, so you don't have to scroll through WhatsApp groups to find them. Search, filter, and share any job with a single link.`],
+  ['🤲', 'Hand-picked', "Each opening is added by hand from a public post, usually on LinkedIn, and links back to it. Always apply through the company's own link or email shown on the job page."],
+  ['⏳', 'Always fresh', 'Openings disappear by themselves after their last date to apply, so what you see is still open.'],
+  ['💛', 'Free, and private', `${SITE_NAME} is a free initiative to help jobseekers. No ads, no sign-up and no tracking: the site doesn't store anything about you.`],
+];
+
 export default function About() {
   return (
-    <article className="prose">
-      <h1>About {SITE_NAME}</h1>
-      <p>
-        {SITE_NAME} collects job openings in one place, so you don't have to scroll through
-        WhatsApp groups to find them. Every opening can be searched, filtered and shared with a single link.
-      </p>
-      <h2>Where the jobs come from</h2>
-      <p>
-        Each opening is added by hand from a public post, usually on LinkedIn, and links back to
-        that original post. Always apply through the company's own link or email shown on the job page.
-        Openings are removed after their last date to apply.
-      </p>
-      <h2>Free, and private</h2>
-      <p>
-        {SITE_NAME} is a free initiative to help jobseekers. There are no ads, no sign-up and no tracking:
-        the site doesn't store anything about you.
-      </p>
+    <article className="about wrap">
+      <header className="page-hero">
+        <p className="eyebrow"><span aria-hidden="true">☀️</span> About</p>
+        <h1>Helping people find work, <span className="glow">for free.</span></h1>
+      </header>
+      <ul className="about-grid">
+        {POINTS.map(([emoji, title, text]) => (
+          <li key={title} className="card">
+            <span className="about-emoji" aria-hidden="true">{emoji}</span>
+            <h2>{title}</h2>
+            <p className="muted">{text}</p>
+          </li>
+        ))}
+      </ul>
     </article>
   );
 }

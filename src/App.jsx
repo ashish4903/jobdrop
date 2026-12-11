@@ -1,7 +1,9 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { useRoute } from './lib/router.js';
 import { SITE_NAME } from './lib/config.js';
+import '@fontsource-variable/bricolage-grotesque/wght.css';
 import Header from './components/Header.jsx';
+import Sky from './components/Sky.jsx';
 import Footer from './components/Footer.jsx';
 import Home from './components/Home.jsx';
 import About from './components/About.jsx';
@@ -25,14 +27,15 @@ export default function App() {
   if (route.page === 'home') page = <Home query={route.query} />;
   else if (route.page === 'job') page = <JobPage key={route.id} id={route.id} />;
   else if (route.page === 'about') page = <About />;
-  else if (route.page === 'admin') page = <Suspense fallback={<p className="muted">Loading…</p>}><Admin query={route.query} /></Suspense>;
-  else page = <NotFound />;
+  else if (route.page === 'admin') page = <div className="wrap"><Suspense fallback={<p className="muted">Loading…</p>}><Admin query={route.query} /></Suspense></div>;
+  else page = <div className="wrap"><NotFound /></div>;
 
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
+      <Sky page={route.page} />
       <Header page={route.page} />
-      <main id="main" className="wrap">{page}</main>
+      <main id="main" key={route.page} className="page-in">{page}</main>
       <Footer page={route.page} />
     </>
   );

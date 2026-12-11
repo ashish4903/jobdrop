@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import Link from './Link.jsx';
 import Icon from './Icon.jsx';
+import Avatar from './Avatar.jsx';
 import LinkedText from './LinkedText.jsx';
 import ShareButtons from './ShareButtons.jsx';
 import SafetyNote from './SafetyNote.jsx';
@@ -8,11 +9,32 @@ import NotFound from './NotFound.jsx';
 import { useJob } from '../lib/useJobs.js';
 import { posterUrl } from '../lib/api.js';
 import { SITE_NAME } from '../lib/config.js';
+import { CATEGORY_EMOJI, isNew } from '../lib/brand.js';
 import {
-  CATEGORIES, EXPERIENCE, JOB_TYPES, WORK_MODES, applyLink, deadlineLabel, isOpen, postedLabel, safeUrl,
+  CATEGORIES, EXPERIENCE, JOB_TYPES, WORK_MODES, applyLink, daysLeft, deadlineLabel, isOpen, postedLabel,
+  safeUrl, shareText, whatsappUrl,
 } from '../lib/jobs.js';
 
-const longDate = ymd => new Date(`${ymd}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const shortDate = ymd => new Date(`${ymd}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+function Fact({ icon, label, children }) {
+  return (
+    <div className="fact">
+      <span className="fact-icon"><Icon name={icon} size={18} /></span>
+      <div><dt>{label}</dt><dd>{children}</dd></div>
+    </div>
+  );
+}
+
+function ApplyButton({ apply, className = '' }) {
+  if (!apply) return null;
+  const ext = apply.external ? { target: '_blank', rel: 'noopener noreferrer nofollow' } : {};
+  return (
+    <a className={`button apply ${className}`} href={apply.href} {...ext}>
+      {apply.label}<Icon name={apply.external ? 'external' : 'arrow'} />
+    </a>
+  );
+}
 
 export default function JobPage({ id }) {
   const { job, error, loading } = useJob(id);
@@ -21,50 +43,59 @@ export default function JobPage({ id }) {
     if (job) document.title = `${job.title} at ${job.company} · ${SITE_NAME}`;
   }, [job]);
 
-  if (loading) return <div className="card skeleton tall" aria-busy="true" aria-label="Loading job" />;
-  if (error) return <NotFound title="Couldn't load this job" text="Check your connection and try again." />;
+  if (loading) {
+    return <div className="wrap"><div className="job-hero card skeleton tall" aria-busy="true" aria-label="Loading job" /></div>;
+  }
+  if (error) return <div className="wrap"><NotFound title="Couldn't load this job" text="Check your connection and try again." /></div>;
   if (!job || !isOpen(job)) {
-    return <NotFound title="This job is no longer open" text="It may have been filled or its last date has passed. See the latest openings instead." />;
+    return (
+      <div className="wrap">
+        <NotFound title="This job is no longer open" text="It may have been filled or its last date has passed. See the latest openings instead." />
+      </div>
+    );
   }
 
   const apply = applyLink(job);
   const source = safeUrl(job.source_url);
   const poster = posterUrl(job.poster_path);
   const url = `${window.location.origin}/job/${job.id}`;
+  const soon = daysLeft(job) <= 3;
 
   return (
-    <article className="job-page">
+    <article className="job-page wrap">
       <Link to="/" className="back"><Icon name="back" />All jobs</Link>
 
-      <header className="job-head card">
-        <h1>{job.title}</h1>
-        <p className="company">{job.company}</p>
-        <ul className="chips">
-          <li>{JOB_TYPES[job.job_type]}</li>
-          <li>{EXPERIENCE[job.experience]}</li>
-          <li>{WORK_MODES[job.work_mode]}</li>
-          <li>{CATEGORIES[job.category]}</li>
-        </ul>
-        <dl className="job-facts">
-          {job.location && <div><dt>Location</dt><dd>{job.location}</dd></div>}
-          <div><dt>Posted</dt><dd>{postedLabel(job.created_at)}</dd></div>
+      <header className="job-hero card">
+        <div className="job-hero-top">
+          <Avatar name={job.company} size="lg" />
           <div>
-            <dt>Apply by</dt>
-            <dd>{job.last_date ? longDate(job.last_date) : 'Open'} <span className="muted">({deadlineLabel(job)})</span></dd>
+            {isNew(job) && <span className="badge-new">New</span>}
+            <h1>{job.title}</h1>
+            <p className="company">{job.company}</p>
           </div>
+        </div>
+        <ul className="tags">
+          <li><span aria-hidden="true">{CATEGORY_EMOJI[job.category]}</span> {CATEGORIES[job.category]}</li>
+          <li>{JOB_TYPES[job.job_type]}</li>
+          <li>{WORK_MODES[job.work_mode]}</li>
+        </ul>
+        <dl className="facts-grid">
+          {job.location && <Fact icon="pin" label="Location">{job.location}</Fact>}
+          <Fact icon="graduation" label="Experience">{EXPERIENCE[job.experience]}</Fact>
+          <Fact icon="calendar" label="Apply by">{job.last_date ? shortDate(job.last_date) : 'Open'}</Fact>
+          <Fact icon="clock" label="Posted">{postedLabel(job.created_at)}</Fact>
         </dl>
-        {apply && (
-          <a className="button apply" href={apply.href} {...(apply.external ? { target: '_blank', rel: 'noopener noreferrer nofollow' } : {})}>
-            {apply.label}{apply.external && <Icon name="external" />}
-          </a>
-        )}
+        <p className={soon ? 'countdown soon' : 'countdown'}>
+          <span aria-hidden="true">{soon ? '🔥' : '⏳'}</span> {deadlineLabel(job)}
+        </p>
+        <ApplyButton apply={apply} className="wide-only" />
         {job.apply_email && apply?.href.startsWith('mailto:') && <p className="muted small center">{job.apply_email}</p>}
       </header>
 
       {job.skills?.length > 0 && (
         <section className="card">
           <h2>Skills</h2>
-          <ul className="chips">{job.skills.map(s => <li key={s}>{s}</li>)}</ul>
+          <ul className="skill-chips">{job.skills.map(s => <li key={s}>{s}</li>)}</ul>
         </section>
       )}
 
@@ -82,8 +113,9 @@ export default function JobPage({ id }) {
         </section>
       )}
 
-      <section className="card">
-        <h2>Share this job</h2>
+      <section className="card share-card">
+        <h2>Know someone who'd fit?</h2>
+        <p className="muted">Pass it on. One share could change someone's year.</p>
         <ShareButtons job={job} url={url} />
         {source && (
           <p className="small source">
@@ -93,6 +125,16 @@ export default function JobPage({ id }) {
       </section>
 
       <SafetyNote />
+
+      {/* Phones: Apply and WhatsApp always within thumb reach. */}
+      {apply && (
+        <div className="action-bar">
+          <ApplyButton apply={apply} />
+          <a className="button whatsapp icon-only" href={whatsappUrl(shareText(job, url))} target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp">
+            <Icon name="chat" size={22} />
+          </a>
+        </div>
+      )}
     </article>
   );
 }

@@ -6,8 +6,9 @@ export default function ChannelBanner() {
   if (!url) return null;
   return (
     <aside className="channel">
-      <p>Get new openings on WhatsApp.</p>
-      <a className="button small" href={url} target="_blank" rel="noopener noreferrer">Join the channel</a>
+      <span className="channel-emoji" aria-hidden="true">📲</span>
+      <p><strong>Never miss an opening.</strong> Get new jobs on WhatsApp.</p>
+      <a className="button small whatsapp" href={url} target="_blank" rel="noopener noreferrer">Join the channel</a>
     </aside>
   );
 }

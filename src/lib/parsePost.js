@@ -77,7 +77,7 @@ export function parseWorkMode(text) {
 const CATEGORY_WORDS = [
   ['data', /\bdata\b|\banalyst\b|\bsql\b|\bpower ?bi\b|\btableau\b|\bmachine learning\b|\bml\b|\bai engineer\b/],
   ['design', /\bdesigner\b|\bui\b|\bux\b|\bfigma\b|\bgraphic\b/],
-  ['software', /\bdeveloper\b|\bsoftware\b|\bsde\b|\bfrontend\b|\bfront-end\b|\bbackend\b|\bback-end\b|\bfull ?stack\b|\breact\b|\bjava\b|\bpython\b|\bdevops\b|\bqa\b|\btester\b|\b\.net\b|\bnode\b/],
+  ['software', /\bdeveloper\b|\bsoftware\b|\bsde\b|\bfrontend\b|\bfront-end\b|\bbackend\b|\bback-end\b|\bfull ?stack\b|\breact\b|\bjava\b|\bpython\b|\bdevops\b|\bqa\b|\btester\b|\b\.net\b|\bnode\b|\bsre\b|\bsite reliability\b|\bcloud\b|\bplatform engineer\b|\bkubernetes\b|\baws\b|\bazure\b|\bgcp\b|\bsdet\b|\bandroid\b|\bios\b|\bmobile developer\b|\bprogrammer\b|\bsecurity engineer\b|\bcyber ?security\b/],
   ['marketing', /\bmarketing\b|\bseo\b|\bcontent writer\b|\bsocial media\b|\bbrand\b/],
   ['sales', /\bsales\b|\bbusiness development\b|\bbde\b|\baccount executive\b/],
   ['finance', /\bfinance\b|\baccount(ant|ing|s)\b|\bca\b|\baudit\b|\btax\b|\bbanking\b/],
