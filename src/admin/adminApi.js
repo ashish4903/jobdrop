@@ -93,3 +93,24 @@ export async function deleteStory(id) {
   const { error } = await supabase().from('stories').delete().eq('id', id);
   fail(error);
 }
+
+// ---------- Jobs shared by visitors ----------
+const SHARE_FIELDS = 'id,url,note,first_name,credit,created_at';
+
+/** Shared jobs waiting for review, oldest first (first come, first checked). */
+export async function listSubmissions() {
+  const { data, error } = await supabase().from('submissions').select(SHARE_FIELDS).order('created_at', { ascending: true }).limit(100);
+  fail(error);
+  return data;
+}
+
+export async function getSubmission(id) {
+  const { data, error } = await supabase().from('submissions').select(SHARE_FIELDS).eq('id', id).maybeSingle();
+  fail(error);
+  return data;
+}
+
+export async function deleteSubmission(id) {
+  const { error } = await supabase().from('submissions').delete().eq('id', id);
+  fail(error);
+}

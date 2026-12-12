@@ -4,6 +4,7 @@ const POINTS = [
   ['🔎', 'One place, not fifty groups', `${SITE_NAME} collects openings in one place, so you don't have to scroll through WhatsApp groups to find them. Search, filter, and share any job with a single link.`],
   ['🤲', 'Hand-picked', "Each opening is added by hand from a public post, usually on LinkedIn, and links back to it. Always apply through the company's own link or email shown on the job page."],
   ['⏳', 'Always fresh', 'Openings disappear by themselves after their last date to apply, so what you see is still open.'],
+  ['🤲', 'Share a job', `Seen an opening? Send it on the Share a job page. Every shared job is checked before it goes live, and you can choose to be credited with your first name.`],
   ['🎉', 'Success stories', `Found work through ${SITE_NAME}? Share your story on the Stories page. Every story is reviewed before it appears, shows only a first name (or Anonymous), and never includes contact details.`],
   ['💛', 'Free, and private', `${SITE_NAME} is a free initiative to help jobseekers. No ads, no sign-up and no tracking: the site doesn't store anything about you.`],
 ];

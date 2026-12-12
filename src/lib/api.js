@@ -6,7 +6,7 @@ import { today } from './jobs.js';
 export const JOB_FIELDS = [
   'id', 'title', 'company', 'location', 'job_type', 'work_mode', 'experience', 'category', 'skills',
   'description', 'apply_url', 'apply_email', 'source_url', 'poster_path', 'last_date', 'expires_on',
-  'status', 'created_at',
+  'status', 'created_at', 'shared_by',
 ].join(',');
 
 const MAX_JOBS = 500;
@@ -57,4 +57,21 @@ export function fetchStories(opts = {}) {
 /** Sends a story for review. Only these four fields are accepted by the database. */
 export function submitStory({ first_name, role, story, consent }, opts = {}) {
   return request('stories', { ...opts, method: 'POST', body: { first_name, role, story, consent }, name: 'story' });
+}
+
+/** Sends a shared job for the admin to review. Only these four fields are accepted. */
+export function submitJob({ url, note, first_name, credit }, opts = {}) {
+  return request('submissions', { ...opts, method: 'POST', body: { url, note, first_name, credit }, name: 'share' });
+}
+
+/** An open job that already uses this link (as apply link or original post), or null. */
+export function findOpenJobByLink(url, opts = {}) {
+  const q = new URLSearchParams({
+    select: 'id,title,company',
+    or: `(apply_url.eq.${JSON.stringify(url)},source_url.eq.${JSON.stringify(url)})`,
+    status: 'eq.published',
+    expires_on: `gte.${opts.on || today()}`,
+    limit: '1',
+  });
+  return request(`jobs?${q}`, opts).then(rows => rows[0] ?? null);
 }

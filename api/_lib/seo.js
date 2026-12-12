@@ -132,6 +132,7 @@ export function sitemap(siteUrl, jobs) {
     entry(`${siteUrl}/`),
     entry(`${siteUrl}/about`),
     entry(`${siteUrl}/stories`),
+    entry(`${siteUrl}/share`),
     ...jobs.map(j => entry(`${siteUrl}/job/${j.id}`, String(j.updated_at || j.created_at).slice(0, 10))),
     '</urlset>',
     '',

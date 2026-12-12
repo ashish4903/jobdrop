@@ -770,3 +770,32 @@ h1, h2, h3 { color: var(--heading); }
 .state { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 800; vertical-align: 2px; }
 .state.pending { background: var(--tag-type-bg); color: var(--tag-type); }
 .state.approved { background: var(--mint-bg); color: var(--mint-ink); }
+
+/* ---------- Share a job ---------- */
+.share-rules { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.share-rules li { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; padding: 14px 16px; }
+.share-rules .chip-emoji { width: 36px; height: 36px; border-radius: 12px; background: var(--surface-2); font-size: 1.15rem; }
+.share-rules strong { font-family: var(--display); color: var(--heading); }
+.share-rules p { margin: 2px 0 0; }
+.share-form h2 { margin: 0; font-size: 1.3rem; }
+.share-form.sent { text-align: center; padding: 28px 20px; }
+.share-form.sent p { margin: 0 auto 14px; max-width: 40ch; }
+.row-actions.center { justify-content: center; }
+.check.disabled { opacity: .55; cursor: not-allowed; }
+@media (min-width: 900px) {
+  .share-layout { grid-template-columns: 320px minmax(0, 1fr); align-items: start; }
+  .share-rules { position: sticky; top: 16px; }
+}
+
+.shared-by {
+  display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 3px 10px; border-radius: 999px;
+  background: var(--mint-bg); color: var(--mint-ink); font-size: .85rem; font-weight: 700;
+}
+
+.admin-shared { margin-top: 28px; }
+.admin-shared h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.3rem; }
+.shared-row .admin-title a { font-weight: 800; overflow-wrap: anywhere; }
+.shared-note {
+  margin: 6px 0; white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+}

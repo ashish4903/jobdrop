@@ -4,8 +4,9 @@
 -- Who can do what (row-level security):
 --   * Anyone: read published jobs that have not expired.
 --   * Anyone: send a success story (it waits for review) and read approved stories.
+--   * Anyone: share a job opening. Only admins can see shared jobs.
 --   * Admins (listed in public.admins): read everything, add, edit and delete jobs,
---     upload posters, and approve or delete stories.
+--     upload posters, approve or delete stories, and review shared jobs.
 -- The browser only ever has the public "anon" key; these rules are what protect the data.
 
 -- ---------- Admins ----------
@@ -214,6 +215,75 @@ revoke all on public.stories from anon, authenticated;
 grant select on public.stories to anon, authenticated;
 grant insert (first_name, role, story, consent) on public.stories to anon, authenticated;
 grant update (status), delete on public.stories to authenticated;
+
+-- ---------- Jobs shared by visitors ----------
+-- Anyone can share an opening (a link and an optional note). Only admins can read
+-- them; a shared job becomes public only when an admin publishes it as a normal job.
+-- Phone numbers are refused (links are ignored when checking); emails are allowed
+-- because job posts often list an HR address.
+
+-- Optional credit on a published job: "Shared by <first name>".
+alter table public.jobs add column if not exists shared_by text;
+alter table public.jobs drop constraint if exists jobs_shared_by_check;
+alter table public.jobs add constraint jobs_shared_by_check check (shared_by ~ '^[^0-9@\s]{1,40}$');
+
+create table if not exists public.submissions (
+  id         uuid primary key default gen_random_uuid(),
+  url        text not null check (url ~ '^https://[^\s]+$' and char_length(url) <= 2000),
+  note       text check (char_length(note) <= 3000),
+  first_name text check (first_name ~ '^[^0-9@\s]{1,40}$'),
+  credit     boolean not null default false,
+  created_at timestamptz not null default now(),
+  constraint submissions_no_phone_numbers
+    check (regexp_replace(coalesce(note, ''), 'https?://[^\s]+', ' ', 'g') !~ '(\d[\s().-]*){10,}'),
+  constraint submissions_credit_needs_a_name check (not credit or first_name is not null)
+);
+
+create index if not exists submissions_created_idx on public.submissions (created_at desc);
+
+-- A flood guard: no new shares while 100 are waiting for review.
+create or replace function public.submissions_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (select count(*) from public.submissions) >= 100 then
+    raise exception 'submissions_full: too many shared jobs waiting for review';
+  end if;
+  new.created_at := now();
+  return new;
+end;
+$$;
+revoke all on function public.submissions_guard() from public;
+
+drop trigger if exists submissions_guard on public.submissions;
+create trigger submissions_guard
+  before insert on public.submissions
+  for each row execute function public.submissions_guard();
+
+alter table public.submissions enable row level security;
+
+drop policy if exists "Anyone can share a job" on public.submissions;
+create policy "Anyone can share a job" on public.submissions
+  for insert to anon, authenticated
+  with check (true);
+
+drop policy if exists "Admins read shared jobs" on public.submissions;
+create policy "Admins read shared jobs" on public.submissions
+  for select to authenticated
+  using ((select public.is_admin()));
+
+drop policy if exists "Admins clear shared jobs" on public.submissions;
+create policy "Admins clear shared jobs" on public.submissions
+  for delete to authenticated
+  using ((select public.is_admin()));
+
+-- Visitors may only fill in these four columns, and can never read the table.
+revoke all on public.submissions from anon, authenticated;
+grant insert (url, note, first_name, credit) on public.submissions to anon, authenticated;
+grant select, delete on public.submissions to authenticated;
 
 -- ---------- Make yourself the admin ----------
 -- 1. In Authentication > Sign In / Providers, turn off "Allow new users to sign up",
