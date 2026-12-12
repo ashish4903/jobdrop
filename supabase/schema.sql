@@ -3,8 +3,9 @@
 --
 -- Who can do what (row-level security):
 --   * Anyone: read published jobs that have not expired.
+--   * Anyone: send a success story (it waits for review) and read approved stories.
 --   * Admins (listed in public.admins): read everything, add, edit and delete jobs,
---     and upload posters.
+--     upload posters, and approve or delete stories.
 -- The browser only ever has the public "anon" key; these rules are what protect the data.
 
 -- ---------- Admins ----------
@@ -142,6 +143,77 @@ drop policy if exists "Admins delete posters" on storage.objects;
 create policy "Admins delete posters" on storage.objects
   for delete to authenticated
   using (bucket_id = 'posters' and (select public.is_admin()));
+
+-- ---------- Success stories ----------
+-- Visitors can send a story; it stays pending (invisible) until an admin approves it.
+-- Only a first name is kept (or none, shown as "Anonymous"), never contact details:
+-- anything that looks like an email address or a phone number is rejected.
+create table if not exists public.stories (
+  id         uuid primary key default gen_random_uuid(),
+  first_name text check (first_name ~ '^[^0-9@\s]{1,40}$'),
+  role       text check (char_length(role) between 1 and 80),
+  story      text not null check (char_length(story) between 20 and 600),
+  consent    boolean not null check (consent),
+  status     text not null default 'pending' check (status in ('pending', 'approved')),
+  created_at timestamptz not null default now(),
+  constraint stories_no_contact_details check (
+    concat_ws(' ', first_name, role, story) !~* '[^@\s]+@[^@\s]+\.[a-z]{2,}'
+    and concat_ws(' ', first_name, role, story) !~ '(\d[\s().-]*){10,}'
+  )
+);
+
+create index if not exists stories_status_idx on public.stories (status, created_at desc);
+
+-- A flood guard: no new stories while 50 are waiting for review.
+create or replace function public.stories_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (select count(*) from public.stories where status = 'pending') >= 50 then
+    raise exception 'stories_full: too many stories waiting for review';
+  end if;
+  new.created_at := now();
+  return new;
+end;
+$$;
+revoke all on function public.stories_guard() from public;
+
+drop trigger if exists stories_guard on public.stories;
+create trigger stories_guard
+  before insert on public.stories
+  for each row execute function public.stories_guard();
+
+alter table public.stories enable row level security;
+
+drop policy if exists "Anyone can send a story" on public.stories;
+create policy "Anyone can send a story" on public.stories
+  for insert to anon, authenticated
+  with check (status = 'pending' and consent);
+
+drop policy if exists "Anyone can read approved stories" on public.stories;
+create policy "Anyone can read approved stories" on public.stories
+  for select to anon, authenticated
+  using (status = 'approved' or (select public.is_admin()));
+
+drop policy if exists "Admins review stories" on public.stories;
+create policy "Admins review stories" on public.stories
+  for update to authenticated
+  using ((select public.is_admin()))
+  with check ((select public.is_admin()));
+
+drop policy if exists "Admins delete stories" on public.stories;
+create policy "Admins delete stories" on public.stories
+  for delete to authenticated
+  using ((select public.is_admin()));
+
+-- Visitors may only fill in these four columns; only admins change the status.
+revoke all on public.stories from anon, authenticated;
+grant select on public.stories to anon, authenticated;
+grant insert (first_name, role, story, consent) on public.stories to anon, authenticated;
+grant update (status), delete on public.stories to authenticated;
 
 -- ---------- Make yourself the admin ----------
 -- 1. In Authentication > Sign In / Providers, turn off "Allow new users to sign up",

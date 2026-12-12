@@ -7,6 +7,7 @@ import { hasBackend } from '../lib/config.js';
 import { setAdminHint } from '../lib/saved.js';
 import Login from './Login.jsx';
 import AdminJobs from './AdminJobs.jsx';
+import AdminStories from './AdminStories.jsx';
 import JobForm from './JobForm.jsx';
 import Published from './Published.jsx';
 
@@ -84,7 +85,7 @@ export default function Admin({ query }) {
   if (query.has('new')) page = <JobForm key="new" />;
   else if (edit && UUID.test(edit)) page = <JobForm key={edit} id={edit.toLowerCase()} />;
   else if (done && UUID.test(done)) page = <Published id={done.toLowerCase()} />;
-  else page = <AdminJobs />;
+  else page = <><AdminJobs /><AdminStories /></>;
 
   return <>{bar}{page}</>;
 }

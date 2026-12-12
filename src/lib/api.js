@@ -11,14 +11,15 @@ export const JOB_FIELDS = [
 
 const MAX_JOBS = 500;
 
-function request(path, { fetchImpl = fetch, signal, config = supabaseConfig } = {}) {
+function request(path, { fetchImpl = fetch, signal, config = supabaseConfig, method = 'GET', body, name = 'jobs' } = {}) {
   if (!config.url || !config.anonKey) return Promise.reject(new Error('not_configured'));
+  const headers = { apikey: config.anonKey, Accept: 'application/json' };
+  if (body !== undefined) Object.assign(headers, { 'Content-Type': 'application/json', Prefer: 'return=minimal' });
   return fetchImpl(`${config.url}/rest/v1/${path}`, {
-    signal,
-    headers: { apikey: config.anonKey, Accept: 'application/json' },
+    method, signal, headers, body: body === undefined ? undefined : JSON.stringify(body),
   }).then(async res => {
-    if (!res.ok) throw new Error(`jobs_${res.status}`);
-    return res.json();
+    if (!res.ok) throw new Error(`${name}_${res.status}`);
+    return body === undefined ? res.json() : null;
   });
 }
 
@@ -43,4 +44,17 @@ export function fetchJob(id, opts = {}) {
 export function posterUrl(path, config = supabaseConfig) {
   if (!path || !config.url) return '';
   return `${config.url}/storage/v1/object/public/posters/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+export const STORY_FIELDS = 'id,first_name,role,story,created_at';
+
+/** Approved success stories, newest first. */
+export function fetchStories(opts = {}) {
+  const q = new URLSearchParams({ select: STORY_FIELDS, status: 'eq.approved', order: 'created_at.desc', limit: String(opts.limit || 12) });
+  return request(`stories?${q}`, { ...opts, name: 'stories' });
+}
+
+/** Sends a story for review. Only these four fields are accepted by the database. */
+export function submitStory({ first_name, role, story, consent }, opts = {}) {
+  return request('stories', { ...opts, method: 'POST', body: { first_name, role, story, consent }, name: 'story' });
 }

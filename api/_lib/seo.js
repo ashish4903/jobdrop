@@ -131,6 +131,7 @@ export function sitemap(siteUrl, jobs) {
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     entry(`${siteUrl}/`),
     entry(`${siteUrl}/about`),
+    entry(`${siteUrl}/stories`),
     ...jobs.map(j => entry(`${siteUrl}/job/${j.id}`, String(j.updated_at || j.created_at).slice(0, 10))),
     '</urlset>',
     '',

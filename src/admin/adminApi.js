@@ -71,3 +71,25 @@ export async function removePoster(path) {
   const { error } = await supabase().storage.from('posters').remove([path]);
   fail(error);
 }
+
+// ---------- Success stories ----------
+const STORY_ADMIN_FIELDS = 'id,first_name,role,story,status,created_at';
+
+/** Pending stories first, then approved; newest first within each. */
+export async function listStories() {
+  const { data, error } = await supabase().from('stories').select(STORY_ADMIN_FIELDS)
+    .order('status', { ascending: false }).order('created_at', { ascending: false }).limit(200);
+  fail(error);
+  return data;
+}
+
+export async function setStoryStatus(id, status) {
+  const { data, error } = await supabase().from('stories').update({ status }).eq('id', id).select(STORY_ADMIN_FIELDS).single();
+  fail(error);
+  return data;
+}
+
+export async function deleteStory(id) {
+  const { error } = await supabase().from('stories').delete().eq('id', id);
+  fail(error);
+}

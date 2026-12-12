@@ -142,3 +142,60 @@ describe('schema.sql', () => {
     expect(bucket).toMatchObject({ public: true, file_size_limit: 307200 });
   });
 });
+
+describe('success stories', () => {
+  const send = row => {
+    const full = { story: 'Found my first analyst job here within two weeks!', consent: true, ...row };
+    const keys = Object.keys(full);
+    return db.query(
+      `insert into public.stories (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')})`,
+      Object.values(full),
+    );
+  };
+  const stories = async () =>
+    (await db.query('select first_name, status from public.stories order by created_at, first_name')).rows;
+
+  it('lets a visitor send a story that waits for review', async () => {
+    await as(null, () => send({ first_name: 'Priya', role: 'Data Analyst' }));
+    expect(await as(null, stories)).toEqual([]); // pending is hidden
+    expect(await as(OTHER, stories)).toEqual([]);
+    expect(await as(ADMIN, stories)).toEqual([{ first_name: 'Priya', status: 'pending' }]);
+  });
+
+  it('never lets a visitor approve, edit or remove stories', async () => {
+    await expect(as(null, () => send({ status: 'approved' }))).rejects.toThrow(/permission denied/);
+    await expect(as(null, () => db.query(`update public.stories set status = 'approved'`))).rejects.toThrow(/permission denied/);
+    await expect(as(null, () => db.query('delete from public.stories'))).rejects.toThrow(/permission denied/);
+    const updated = await as(OTHER, () => db.query(`update public.stories set status = 'approved' returning id`));
+    expect(updated.rows).toHaveLength(0);
+    expect((await as(ADMIN, stories))[0].status).toBe('pending');
+  });
+
+  it('needs consent and keeps out contact details', async () => {
+    const bad = [
+      { consent: false },
+      { story: 'Too short' },
+      { first_name: 'Priya Sharma' }, // first name only
+      { story: 'Thanks! Write to me at priya@example.com for tips.' },
+      { story: 'Got placed, call me on +91 98765 43210 for referrals.' },
+      { role: 'Analyst, 9876543210' },
+    ];
+    for (const row of bad) await expect(as(null, () => send(row))).rejects.toThrow(/check constraint|row-level security/);
+  });
+
+  it('shows a story to everyone once the admin approves it', async () => {
+    await as(ADMIN, () => db.query(`update public.stories set status = 'approved' where first_name = 'Priya'`));
+    expect(await as(null, stories)).toEqual([{ first_name: 'Priya', status: 'approved' }]);
+    await as(null, () => send({}));
+    expect(await as(null, stories)).toHaveLength(1);
+  });
+
+  it('stops new stories while 50 are waiting', async () => {
+    const { rows: [{ n }] } = await db.query(`select count(*)::int as n from public.stories where status = 'pending'`);
+    await db.query(`insert into public.stories (story, consent)
+      select 'A long enough story number ' || i, true from generate_series(1, $1::int) i`, [50 - n]);
+    await expect(as(null, () => send({}))).rejects.toThrow(/stories_full/);
+    await as(ADMIN, () => db.query(`delete from public.stories where status = 'pending'`));
+    await expect(as(null, () => send({}))).resolves.toBeTruthy();
+  });
+});

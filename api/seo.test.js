@@ -75,6 +75,7 @@ describe('sitemap, robots and site address', () => {
     const xml = sitemap('https://jobdrop.example', [{ id: 'abc', created_at: '2026-12-10T09:00:00Z', updated_at: '2026-12-11T09:00:00Z' }]);
     expect(xml).toContain('<loc>https://jobdrop.example/</loc>');
     expect(xml).toContain('<loc>https://jobdrop.example/about</loc>');
+    expect(xml).toContain('<loc>https://jobdrop.example/stories</loc>');
     expect(xml).toContain('<url><loc>https://jobdrop.example/job/abc</loc><lastmod>2026-12-11</lastmod></url>');
   });
 
