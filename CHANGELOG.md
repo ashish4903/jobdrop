@@ -21,5 +21,10 @@
 - Jobs past their last date to apply disappear by themselves.
 - Admin page (`/admin`): email-link sign-in for the admin only; add, edit, close, reopen and delete jobs; paste a LinkedIn post to fill the form (with a warning about phone numbers); duplicate warning; optional hiring poster, shrunk to WebP in the browser; share right after publishing.
 
+### Changed
+- Richer colours and alignment: deeper headings and softer lead text, coloured tags by kind (place, work mode, type, level), a thin accent in each company's colour on every card, a "Latest openings" heading with a count, and a darker WhatsApp green that passes contrast checks.
+- Job pages on wide screens use two columns: details on the left, and a sticky "Ready to apply?" panel (deadline, Apply, share) with the safety note on the right, lined up with the logo and menu.
+- Larger tap target for the logo link.
+
 ### Fixed
 - The paste helper now files SRE, cloud, mobile and security roles under Software.

@@ -92,8 +92,11 @@ export default function Home({ query }) {
         {open.length > 0 && <CategoryChips jobs={open} value={filters.cat} onChange={set('cat')} />}
         {open.length > 0 && <QuickFilters filters={filters} onChange={setFilters} />}
         {open.length > 0 && <Filters filters={filters} locations={places} onChange={setFilters} />}
-        {open.length > 0 && shown.length > 0 && shown.length !== open.length && (
-          <p className="count muted" aria-live="polite">{shown.length} of {open.length} jobs</p>
+        {open.length > 0 && shown.length > 0 && (
+          <div className="list-head">
+            <h2>{shown.length === open.length ? 'Latest openings' : 'Matching openings'}</h2>
+            <p className="count" aria-live="polite">{shown.length === open.length ? `${open.length} open` : `${shown.length} of ${open.length}`}</p>
+          </div>
         )}
         {body}
       </div>

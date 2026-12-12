@@ -10,8 +10,10 @@
   --bg: #fff8f2;
   --surface: #ffffff;
   --surface-2: #fdf0ea;
-  --ink: #2b1838;
-  --muted: #6e5a78;
+  --ink: #24122f;
+  --heading: #1b0a27;
+  --ink-soft: #4a3657;
+  --muted: #6b5878;
   --line: #f0dfd8;
   --link: #8a2fb8;
   --accent: #e2446a;
@@ -25,6 +27,12 @@
   --warn-bg: #fff3df;
   --warn-ink: #6b4300;
   --focus: #7b35c9;
+  --wa: #1a7a43;
+
+  --tag-place-bg: #ffe8e2; --tag-place: #8a2a1c;
+  --tag-mode-bg: #efe6ff;  --tag-mode: #5b2aa8;
+  --tag-type-bg: #fff0d6;  --tag-type: #774700;
+  --tag-exp-bg: #ddf4ed;   --tag-exp: #0f5f4b;
 
   --sky-1: #a891ff;
   --sky-2: #f39ac4;
@@ -47,6 +55,8 @@
     --surface: #1d1630;
     --surface-2: #281f40;
     --ink: #f7ecf2;
+    --heading: #fff6fa;
+    --ink-soft: #e4d4e8;
     --muted: #bba9c7;
     --line: #342a4d;
     --link: #f0a3d8;
@@ -60,6 +70,12 @@
     --warn-bg: #33260f;
     --warn-ink: #f6d699;
     --focus: #f0a3d8;
+    --wa: #25a35a;
+
+    --tag-place-bg: #3b1f2d; --tag-place: #ffb7a6;
+    --tag-mode-bg: #2d2352;  --tag-mode: #d2bcff;
+    --tag-type-bg: #3a2c15;  --tag-type: #f6cf8b;
+    --tag-exp-bg: #133630;   --tag-exp: #93e2cb;
 
     --sky-1: #1a1240;
     --sky-2: #3e1f5e;
@@ -598,4 +614,69 @@ main { flex: 1; position: relative; padding-bottom: 40px; }
 
 @media (min-width: 720px) {
   .quick-row { margin: -4px 0 0; padding: 2px 0 4px; flex-wrap: wrap; }
+}
+
+/* ---------- Polish: colour, type and alignment ---------- */
+h1, h2, h3 { color: var(--heading); }
+.lead { color: var(--ink-soft); opacity: 1; }
+
+/* Display font on interactive labels for one consistent voice */
+.button, .cat-chip, .quick-chip, .filter-toggle, .tabs button, .back, .site-header nav a, .save-button span, .sort select, .link-button {
+  font-family: var(--display); letter-spacing: -.005em;
+}
+.button { font-weight: 650; }
+
+.brand { min-height: 44px; }
+
+/* WhatsApp green with enough contrast for white text */
+.button.whatsapp { background: var(--wa); }
+@media (prefers-color-scheme: dark) { .button.whatsapp { background: var(--wa); color: #04210f; } }
+
+/* Section heading above the list */
+.list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.list-head h2 { margin: 0; font-size: 1.3rem; }
+.list-head .count {
+  margin: 0; padding: 3px 10px; border-radius: 999px;
+  background: var(--surface-2); color: var(--ink-soft); font-size: .82rem; font-weight: 700;
+}
+
+/* Cards: a thin accent in the company's colour, coloured tags */
+.job-card { overflow: hidden; }
+.job-card::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  background: linear-gradient(90deg, hsl(var(--h, 330) 80% 62%), hsl(calc(var(--h, 330) + 45) 75% 55%));
+  opacity: .9;
+}
+.tags li { color: var(--ink); }
+.tags .icon { color: currentColor; opacity: .75; }
+.tags .tag-place { background: var(--tag-place-bg); color: var(--tag-place); }
+.tags .tag-mode { background: var(--tag-mode-bg); color: var(--tag-mode); }
+.tags .tag-type { background: var(--tag-type-bg); color: var(--tag-type); }
+.tags .tag-exp { background: var(--tag-exp-bg); color: var(--tag-exp); }
+.job-hero .tags li { background: var(--surface-2); }
+.company { color: var(--ink-soft); }
+.card-foot .muted { font-weight: 600; }
+
+/* Job page: one column on phones, details + sticky apply panel on desktop */
+.job-page { max-width: var(--wrap); }
+.job-layout { display: grid; gap: 14px; }
+.job-side { display: grid; gap: 14px; align-content: start; }
+.apply-card { display: grid; gap: 10px; }
+.apply-card h2, .apply-card h3, .apply-card p { margin: 0; }
+.apply-card h3 { font-size: 1.05rem; }
+.apply-card hr { width: 100%; border: 0; border-top: 1px dashed var(--line); margin: 6px 0; }
+.apply-card .share { margin-top: 2px; }
+.apply-card .source { margin-top: 4px; }
+.fact { padding: 12px 10px; }
+.fact-icon { width: 32px; height: 32px; }
+
+@media (min-width: 1000px) {
+  .job-layout { grid-template-columns: minmax(0, 1fr) 360px; gap: 18px 22px; align-items: start; }
+  .job-layout > * { grid-column: 1; }
+  .job-layout > .job-side { grid-column: 2; grid-row: 1 / span 8; position: sticky; top: 18px; }
+  .apply-card .button.apply { width: 100%; }
+  .apply-card .share { flex-direction: column; }
+  .apply-card .share .button { width: 100%; }
+  .facts-grid { grid-template-columns: repeat(2, 1fr); }
+  .similar .job-list { grid-template-columns: repeat(2, 1fr); }
 }

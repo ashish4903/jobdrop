@@ -68,6 +68,7 @@ export default function JobPage({ id }) {
   return (
     <article className="job-page wrap">
       <Link to="/" className="back"><Icon name="back" />All jobs</Link>
+      <div className="job-layout">
 
       <header className="job-hero card">
         <div className="job-hero-top">
@@ -90,11 +91,6 @@ export default function JobPage({ id }) {
           <Fact icon="calendar" label="Apply by">{job.last_date ? shortDate(job.last_date) : 'Open'}</Fact>
           <Fact icon="clock" label="Posted">{postedLabel(job.created_at)}</Fact>
         </dl>
-        <p className={soon ? 'countdown soon' : 'countdown'}>
-          <span aria-hidden="true">{soon ? '🔥' : '⏳'}</span> {deadlineLabel(job)}
-        </p>
-        <ApplyButton apply={apply} className="wide-only" />
-        {job.apply_email && apply?.href.startsWith('mailto:') && <p className="muted small center">{job.apply_email}</p>}
       </header>
 
       {job.skills?.length > 0 && (
@@ -118,16 +114,27 @@ export default function JobPage({ id }) {
         </section>
       )}
 
-      <section className="card share-card">
-        <h2>Know someone who'd fit?</h2>
-        <p className="muted">Pass it on. One share could change someone's year.</p>
-        <ShareButtons job={job} url={url} />
-        {source && (
-          <p className="small source">
-            <a href={source} target="_blank" rel="noopener noreferrer nofollow">View the original post<Icon name="external" size={14} /></a>
+      {/* Desktop: a sticky side panel. Phones: after the details. */}
+      <aside className="job-side">
+        <section className="card apply-card">
+          <h2>Ready to apply?</h2>
+          <p className={soon ? 'countdown soon' : 'countdown'}>
+            <span aria-hidden="true">{soon ? '🔥' : '⏳'}</span> {deadlineLabel(job)}
           </p>
-        )}
-      </section>
+          <ApplyButton apply={apply} className="wide-only" />
+          {job.apply_email && apply?.href.startsWith('mailto:') && <p className="muted small">{job.apply_email}</p>}
+          <hr />
+          <h3>Know someone who'd fit?</h3>
+          <p className="muted small">Pass it on. One share could change someone's year.</p>
+          <ShareButtons job={job} url={url} />
+          {source && (
+            <p className="small source">
+              <a href={source} target="_blank" rel="noopener noreferrer nofollow">View the original post<Icon name="external" size={14} /></a>
+            </p>
+          )}
+        </section>
+        <SafetyNote />
+      </aside>
 
       {similar.length > 0 && (
         <section className="similar">
@@ -135,8 +142,7 @@ export default function JobPage({ id }) {
           <ul className="job-list">{similar.map((j, i) => <JobCard key={j.id} job={j} index={i} />)}</ul>
         </section>
       )}
-
-      <SafetyNote />
+      </div>
 
       {/* Phones: Apply and WhatsApp always within thumb reach. */}
       {apply && (
