@@ -11,11 +11,11 @@ export default function CategoryChips({ jobs, value, onChange }) {
   return (
     <div className="chip-row" role="group" aria-label="Field">
       <button type="button" className="cat-chip" aria-pressed={!value} onClick={() => onChange(undefined)}>
-        <span aria-hidden="true">🌅</span>All <span className="n">{jobs.length}</span>
+        <span className="chip-emoji" aria-hidden="true">🌅</span>All <span className="n">{jobs.length}</span>
       </button>
       {present.map(c => (
         <button key={c} type="button" className="cat-chip" aria-pressed={value === c} onClick={() => onChange(value === c ? undefined : c)}>
-          <span aria-hidden="true">{CATEGORY_EMOJI[c]}</span>{CATEGORIES[c]} <span className="n">{counts[c] || 0}</span>
+          <span className="chip-emoji" aria-hidden="true">{CATEGORY_EMOJI[c]}</span>{CATEGORIES[c]} <span className="n">{counts[c] || 0}</span>
         </button>
       ))}
     </div>

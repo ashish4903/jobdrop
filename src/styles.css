@@ -680,3 +680,20 @@ h1, h2, h3 { color: var(--heading); }
   .facts-grid { grid-template-columns: repeat(2, 1fr); }
   .similar .job-list { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Chips: emoji in a fixed square so every label sits on the same line, whatever the
+   phone's emoji font; quick chips get a solid fill so they read cleanly over the hills. */
+.chip-emoji {
+  display: inline-grid; place-items: center; flex: none;
+  width: 1.25em; height: 1.25em; font-size: 1rem; line-height: 1;
+}
+.quick-chip {
+  line-height: 1.2; scroll-snap-align: start;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.quick-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--accent-2) 14%, var(--surface)); }
+.cat-chip { line-height: 1.2; }
+/* Same height and text line for every hero pill, with or without a number */
+.stats li { line-height: 22px; }
+.stats strong { line-height: 1; }
