@@ -14,7 +14,7 @@ export default function Footer({ page }) {
             <Logo size={24} /><span>{SITE_NAME}</span>
           </Link>
           <p className="muted small">
-            Free, no ads, no sign-up, no tracking. Made to help people find work. <Link to="/about">How it works</Link> · <Link to="/stories">Success stories</Link>
+            Free, no ads, no sign-up, no tracking. Made to help people find work. <Link to="/about">How it works</Link> · <Link to="/share">Share a job</Link> · <Link to="/stories">Success stories</Link>
           </p>
         </div>
       </div>

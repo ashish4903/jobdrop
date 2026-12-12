@@ -96,6 +96,7 @@ export default function JobPage({ id }) {
             {isNew(job) && <span className="badge-new">New</span>}
             <h1>{job.title}</h1>
             <p className="company">{job.company}</p>
+            {job.shared_by && <p className="shared-by"><span aria-hidden="true">🙌</span> Shared by {job.shared_by}</p>}
           </div>
           <SaveButton job={job} />
         </div>

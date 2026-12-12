@@ -8,6 +8,7 @@ import { setAdminHint } from '../lib/saved.js';
 import Login from './Login.jsx';
 import AdminJobs from './AdminJobs.jsx';
 import AdminStories from './AdminStories.jsx';
+import AdminSubmissions from './AdminSubmissions.jsx';
 import JobForm from './JobForm.jsx';
 import Published from './Published.jsx';
 
@@ -82,10 +83,11 @@ export default function Admin({ query }) {
   const edit = query.get('edit');
   const done = query.get('done');
   let page;
-  if (query.has('new')) page = <JobForm key="new" />;
+  const from = query.get('from');
+  if (query.has('new')) page = <JobForm key={`new-${from || ''}`} from={from && UUID.test(from) ? from.toLowerCase() : undefined} />;
   else if (edit && UUID.test(edit)) page = <JobForm key={edit} id={edit.toLowerCase()} />;
   else if (done && UUID.test(done)) page = <Published id={done.toLowerCase()} />;
-  else page = <><AdminJobs /><AdminStories /></>;
+  else page = <><AdminJobs /><AdminSubmissions /><AdminStories /></>;
 
   return <>{bar}{page}</>;
 }

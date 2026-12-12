@@ -57,6 +57,19 @@ Supabase's built-in email service only sends a few emails per hour, and only to 
 people in your Supabase organization. That's enough for one admin. For more, add your own
 SMTP server under Authentication > Emails.
 
+## Shared jobs
+
+Anyone can send an opening from `/share`: a link (LinkedIn post, careers page or application
+form), optional details, and optionally their first name with a "Shared by" credit.
+
+- Shared jobs are never public. They appear in `/admin` under **Shared with you**, oldest first.
+- **Add as job** opens the usual form, filled in from the link and details (and the credit, if
+  they asked for it). Check that the job is real and open, then **Publish**: the shared job is
+  cleared automatically. **Dismiss** removes one you won't post.
+- Links must be `https`; tracking parameters such as `utm_*` are removed. Phone numbers in the
+  details are refused. If the link is already on the site, the visitor is shown that job instead.
+- If 100 shared jobs are waiting, new ones are refused until you review some.
+
 ## Success stories
 
 Anyone can send a story from `/stories`. Nothing appears until you approve it:

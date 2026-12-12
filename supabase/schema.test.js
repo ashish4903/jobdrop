@@ -199,3 +199,58 @@ describe('success stories', () => {
     await expect(as(null, () => send({}))).resolves.toBeTruthy();
   });
 });
+
+describe('shared jobs', () => {
+  const share = row => {
+    const full = { url: 'https://www.linkedin.com/posts/acme_hiring-7140123456789012345', ...row };
+    const keys = Object.keys(full);
+    return db.query(
+      `insert into public.submissions (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')})`,
+      Object.values(full),
+    );
+  };
+  const count = async () => (await db.query('select count(*)::int as n from public.submissions')).rows[0].n;
+
+  it('lets a visitor share a job that only the admin can see', async () => {
+    await as(null, () => share({ note: 'Acme hiring a Data Analyst in Pune. Mail cv@acme.example', first_name: 'Priya', credit: true }));
+    await expect(as(null, () => db.query('select * from public.submissions'))).rejects.toThrow(/permission denied/);
+    expect((await as(OTHER, () => db.query('select * from public.submissions'))).rows).toHaveLength(0);
+    const rows = (await as(ADMIN, () => db.query('select first_name, credit from public.submissions'))).rows;
+    expect(rows).toEqual([{ first_name: 'Priya', credit: true }]);
+  });
+
+  it('refuses unsafe links, phone numbers and credit without a name', async () => {
+    const bad = [
+      { url: 'http://insecure.example/job' },
+      { url: 'javascript:alert(1)' },
+      { note: 'Call HR on +91 98765 43210' },
+      { credit: true },
+      { first_name: 'Priya Sharma' },
+      { note: 'x'.repeat(3001) },
+    ];
+    for (const row of bad) await expect(as(null, () => share(row))).rejects.toThrow(/check constraint/);
+    // Long numbers inside links are fine.
+    await expect(as(null, () => share({ note: 'See https://careers.example/jobs/98765432101234' }))).resolves.toBeTruthy();
+  });
+
+  it('never lets a visitor or non-admin clear shared jobs', async () => {
+    const before = await count();
+    await expect(as(null, () => db.query('delete from public.submissions'))).rejects.toThrow(/permission denied/);
+    await as(OTHER, () => db.query('delete from public.submissions'));
+    expect(await count()).toBe(before);
+    await as(ADMIN, () => db.query('delete from public.submissions'));
+    expect(await count()).toBe(0);
+  });
+
+  it('stops new shares while 100 are waiting', async () => {
+    await db.query(`insert into public.submissions (url) select 'https://example.com/' || i from generate_series(1, 100) i`);
+    await expect(as(null, () => share({}))).rejects.toThrow(/submissions_full/);
+    await db.query('delete from public.submissions');
+  });
+
+  it('credits a published job with a first name only', async () => {
+    const row = await as(ADMIN, () => insert(job({ title: 'Shared job', shared_by: 'Priya' })));
+    expect(row.shared_by).toBe('Priya');
+    await expect(as(ADMIN, () => insert(job({ shared_by: 'Priya Sharma' })))).rejects.toThrow(/check constraint/);
+  });
+});

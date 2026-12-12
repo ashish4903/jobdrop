@@ -12,6 +12,7 @@ export function parseRoute(path = '/', search = '') {
   if (clean === '/about') return { page: 'about', query };
   if (clean === '/saved') return { page: 'saved', query };
   if (clean === '/stories') return { page: 'stories', query };
+  if (clean === '/share') return { page: 'share', query };
   if (clean === '/admin') return { page: 'admin', query };
   const job = new RegExp(`^/job/(${UUID})$`, 'i').exec(clean);
   if (job) return { page: 'job', id: job[1].toLowerCase(), query };

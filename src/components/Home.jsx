@@ -7,6 +7,7 @@ import JobCard from './JobCard.jsx';
 import QuickFilters from './QuickFilters.jsx';
 import SearchBox from './SearchBox.jsx';
 import StoriesStrip from './StoriesStrip.jsx';
+import ShareJobCta from './ShareJobCta.jsx';
 import { useJobs } from '../lib/useJobs.js';
 import { navigate } from '../lib/router.js';
 import { hasBackend } from '../lib/config.js';
@@ -100,6 +101,7 @@ export default function Home({ query }) {
           </div>
         )}
         {body}
+        {hasBackend && <ShareJobCta />}
         {hasBackend && <StoriesStrip />}
       </div>
     </>

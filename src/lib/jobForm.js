@@ -6,7 +6,7 @@ import { CATEGORIES, EXPERIENCE, JOB_TYPES, WORK_MODES, safeUrl } from './jobs.j
 export const EMPTY_FORM = {
   title: '', company: '', location: '', job_type: 'full-time', work_mode: 'onsite', experience: 'fresher',
   category: 'other', skills: '', description: '', apply_url: '', apply_email: '', source_url: '',
-  last_date: '', status: 'published', poster_path: '',
+  last_date: '', status: 'published', poster_path: '', shared_by: '',
 };
 
 export function formFromJob(job) {
@@ -84,12 +84,16 @@ export function checkForm(form, today = '') {
 
   if (!['published', 'closed'].includes(form.status)) errors.status = 'Pick a status.';
 
+  const shared_by = text('shared_by');
+  if (shared_by && !/^[^0-9@\s]{1,40}$/.test(shared_by)) errors.shared_by = 'First name only: one word, no numbers.';
+
   const row = {
     title, company, location: text('location'),
     job_type: form.job_type, work_mode: form.work_mode, experience: form.experience, category: form.category,
     skills, description: text('description'),
     apply_url, apply_email, source_url,
     last_date: last || null, status: form.status, poster_path: text('poster_path') || null,
+    shared_by: shared_by || null,
   };
   return { row, errors };
 }

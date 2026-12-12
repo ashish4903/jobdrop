@@ -6,7 +6,9 @@ import { clearJobsCache } from '../lib/useJobs.js';
 import { CATEGORIES, EXPERIENCE, JOB_TYPES, WORK_MODES, today } from '../lib/jobs.js';
 import { EMPTY_FORM, checkForm, formFromJob, mergeParsed } from '../lib/jobForm.js';
 import { parsePost } from '../lib/parsePost.js';
-import { createJob, deleteJob, findDuplicates, getJob, removePoster, updateJob, uploadPoster } from './adminApi.js';
+import {
+  createJob, deleteJob, deleteSubmission, findDuplicates, getJob, getSubmission, removePoster, updateJob, uploadPoster,
+} from './adminApi.js';
 import { compressImage } from './compressImage.js';
 
 function Field({ label, error, hint, children, required }) {
@@ -30,11 +32,13 @@ function Choice({ label, name, value, options, onChange }) {
   );
 }
 
-export default function JobForm({ id }) {
+export default function JobForm({ id, from }) {
   const editing = Boolean(id);
   const [form, setForm] = useState(EMPTY_FORM);
   const [original, setOriginal] = useState(null);
-  const [loading, setLoading] = useState(editing);
+  const [loading, setLoading] = useState(editing || Boolean(from));
+  const [shared, setShared] = useState(null); // the visitor's shared job this form started from
+  const [sharedError, setSharedError] = useState('');
   const [paste, setPaste] = useState('');
   const [filled, setFilled] = useState(null);
   const [errors, setErrors] = useState({});
@@ -57,6 +61,26 @@ export default function JobForm({ id }) {
       .catch(e => setFailure(e.message))
       .finally(() => setLoading(false));
   }, [editing, id]);
+
+  // "Add as job" from a shared job: fill the form from its link and note.
+  useEffect(() => {
+    if (editing || !from) return;
+    getSubmission(from)
+      .then(sub => {
+        if (!sub) { setSharedError('This shared job was already handled or dismissed.'); return; }
+        setShared(sub);
+        const text = [sub.note, sub.url].filter(Boolean).join('\n');
+        const parsed = parsePost(text);
+        const next = mergeParsed(EMPTY_FORM, parsed);
+        if (!next.apply_url && !next.source_url) next.source_url = sub.url;
+        if (sub.credit && sub.first_name) next.shared_by = sub.first_name;
+        setForm(next);
+        setPaste(text);
+        setFilled({ count: Object.keys(next).filter(k => next[k] !== EMPTY_FORM[k]).length, phones: parsed.phones || [] });
+      })
+      .catch(e => setSharedError(e.message))
+      .finally(() => setLoading(false));
+  }, [editing, from]);
 
   useEffect(() => () => poster && URL.revokeObjectURL(poster.preview), [poster]);
 
@@ -125,6 +149,8 @@ export default function JobForm({ id }) {
       if (poster) row.poster_path = uploaded = await uploadPoster(poster.blob);
       const saved = editing ? await updateJob(id, row) : await createJob(row);
       // The old poster is removed only after the job no longer points to it.
+      // The shared job is done once it's published.
+      if (shared) await deleteSubmission(shared.id).catch(() => {});
       if (original?.poster_path && original.poster_path !== saved.poster_path) {
         await removePoster(original.poster_path).catch(() => {});
       }
@@ -167,6 +193,13 @@ export default function JobForm({ id }) {
     <section className="admin">
       <Link to="/admin" className="back">← Your jobs</Link>
       <h1>{editing ? 'Edit job' : 'Add a job'}</h1>
+      {shared && (
+        <p className="note" role="status">
+          From a shared job{shared.first_name ? ` by ${shared.first_name}` : ''}:{' '}
+          <a href={shared.url} target="_blank" rel="noopener noreferrer nofollow">open the link</a> and check it's real and still open before publishing.
+        </p>
+      )}
+      {sharedError && <p className="form-error" role="alert">{sharedError}</p>}
 
       {!editing && (
         <div className="card paste">
@@ -218,6 +251,9 @@ export default function JobForm({ id }) {
         </Field>
         <Field label="Last date to apply" error={errors.last_date} hint="Leave empty to keep it open for 30 days.">
           <input name="last_date" type="date" value={form.last_date} min={editing ? undefined : today()} onChange={set} />
+        </Field>
+        <Field label="Shared by (optional)" error={errors.shared_by} hint={'First name only. Shown on the job as "Shared by …".'}>
+          <input name="shared_by" value={form.shared_by} onChange={set} maxLength={40} />
         </Field>
         <Field label="Description" error={errors.description}>
           <textarea name="description" rows={8} value={form.description} onChange={set} maxLength={8000} />

@@ -11,6 +11,7 @@ describe('parseRoute', () => {
     expect(parseRoute('/admin').page).toBe('admin');
     expect(parseRoute('/saved').page).toBe('saved');
     expect(parseRoute('/stories').page).toBe('stories');
+    expect(parseRoute('/share').page).toBe('share');
   });
 
   it('reads a job id', () => {
