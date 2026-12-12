@@ -697,3 +697,30 @@ h1, h2, h3 { color: var(--heading); }
 /* Same height and text line for every hero pill, with or without a number */
 .stats li { line-height: 22px; }
 .stats strong { line-height: 1; }
+
+/* ---------- "Help a friend" prompt ---------- */
+.refer-backdrop {
+  position: fixed; inset: 0; z-index: 50; display: grid; align-items: end;
+  background: rgb(36 18 47 / .45); backdrop-filter: blur(3px);
+  animation: fade-in .2s ease both;
+}
+.refer-sheet {
+  position: relative; margin: 0; padding: 26px 20px calc(20px + env(safe-area-inset-bottom));
+  border-radius: var(--radius) var(--radius) 0 0; text-align: center; outline: none;
+  animation: sheet-up .35s cubic-bezier(.2, .8, .2, 1) both;
+}
+.refer-sheet h2 { margin: 4px 0 6px; font-size: 1.35rem; }
+.refer-sheet p.muted { margin: 0 auto 16px; max-width: 36ch; }
+.refer-emoji { margin: 0; font-size: 2.2rem; line-height: 1; }
+.refer-close {
+  position: absolute; top: 12px; right: 12px; display: grid; place-items: center;
+  width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--muted); cursor: pointer;
+}
+.refer-later { margin-top: 12px; min-height: 40px; }
+@media (min-width: 640px) {
+  .refer-backdrop { align-items: center; justify-items: center; padding: 20px; }
+  .refer-sheet { width: min(440px, 100%); border-radius: var(--radius); padding-bottom: 22px; }
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }

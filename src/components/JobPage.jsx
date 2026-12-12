@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from './Link.jsx';
 import Icon from './Icon.jsx';
 import Avatar from './Avatar.jsx';
@@ -8,6 +8,8 @@ import SafetyNote from './SafetyNote.jsx';
 import NotFound from './NotFound.jsx';
 import JobCard from './JobCard.jsx';
 import SaveButton from './SaveButton.jsx';
+import ReferPrompt from './ReferPrompt.jsx';
+import { markApplied, markPrompted, shouldPrompt } from '../lib/referral.js';
 import { useJob, useJobs } from '../lib/useJobs.js';
 import { posterUrl } from '../lib/api.js';
 import { SITE_NAME } from '../lib/config.js';
@@ -32,7 +34,7 @@ function ApplyButton({ apply, className = '' }) {
   if (!apply) return null;
   const ext = apply.external ? { target: '_blank', rel: 'noopener noreferrer nofollow' } : {};
   return (
-    <a className={`button apply ${className}`} href={apply.href} {...ext}>
+    <a className={`button apply ${className}`} href={apply.href} {...ext} onClick={markApplied}>
       {apply.label}<Icon name={apply.external ? 'external' : 'arrow'} />
     </a>
   );
@@ -41,6 +43,23 @@ function ApplyButton({ apply, className = '' }) {
 export default function JobPage({ id }) {
   const { job, error, loading } = useJob(id);
   const { jobs: all } = useJobs();
+  const [refer, setRefer] = useState(false);
+
+  // Back from applying (the company site opens in a new tab): offer to share JobDrop.
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'visible' && shouldPrompt()) {
+        markPrompted();
+        setRefer(true);
+      }
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, []);
 
   useEffect(() => {
     if (job) document.title = `${job.title} at ${job.company} · ${SITE_NAME}`;
@@ -153,6 +172,7 @@ export default function JobPage({ id }) {
           </a>
         </div>
       )}
+      {refer && <ReferPrompt onClose={() => setRefer(false)} />}
     </article>
   );
 }

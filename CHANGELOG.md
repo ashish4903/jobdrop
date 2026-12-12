@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- "Help a friend find work too": after someone taps Apply and comes back to the tab, a small prompt offers a ready-made WhatsApp message (or a link to copy) to share JobDrop. Shown at most once a week; only the date it was last shown is kept, in the visitor's browser.
 - Save jobs with a heart on any card or job page; a Saved page (`/saved`) with a count in the header. Saved jobs stay on the visitor's device only.
 - Quick filters (Fresher-friendly, Remote, Internships, Closing soon) and a sort by newest or closing soon, all kept in the URL.
 - "Similar openings" at the bottom of each job page (same field, city, level or skills).
