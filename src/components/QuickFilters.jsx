@@ -14,7 +14,7 @@ export default function QuickFilters({ filters, onChange }) {
         return (
           <button key={key} type="button" className="quick-chip" aria-pressed={on}
             onClick={() => onChange({ ...filters, [key]: on ? undefined : value })}>
-            <span aria-hidden="true">{emoji}</span>{label}
+            <span className="chip-emoji" aria-hidden="true">{emoji}</span>{label}
           </button>
         );
       })}
