@@ -37,6 +37,9 @@ npm run dev
 The `anon` key is public by design. What protects the data is row-level security in
 `schema.sql`: visitors can only read open jobs, and only admins can add or change them.
 
+**Updating an existing project:** `schema.sql` is safe to run again. After pulling a change
+that touches it (for example success stories), paste the whole file into the SQL Editor and run it.
+
 ## Adding jobs
 
 Open `/admin`, enter the admin email and open the sign-in link from that email.
@@ -53,6 +56,17 @@ if the same apply link or original post is already on the site.
 Supabase's built-in email service only sends a few emails per hour, and only to addresses of
 people in your Supabase organization. That's enough for one admin. For more, add your own
 SMTP server under Authentication > Emails.
+
+## Success stories
+
+Anyone can send a story from `/stories`. Nothing appears until you approve it:
+
+- Open `/admin`. Under **Success stories**, new ones are marked **Waiting**.
+- **Approve** puts a story on the site (home page and `/stories`). **Unpublish** hides it again,
+  and **Delete** removes it for good.
+- Only a first name (one word) or "Anonymous" is shown. The form and the database both reject
+  email addresses and phone numbers, and a story is only accepted with the permission tick.
+- If 50 stories are waiting, new ones are refused until you review some (a guard against spam).
 
 ## Settings
 
