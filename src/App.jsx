@@ -33,7 +33,7 @@ export default function App() {
   else if (route.page === 'about') page = <About />;
   else if (route.page === 'saved') page = <Saved />;
   else if (route.page === 'stories') page = <Stories />;
-  else if (route.page === 'share') page = <ShareJob />;
+  else if (route.page === 'share') page = <ShareJob query={route.query} />;
   else if (route.page === 'feedback') page = <Feedback query={route.query} />;
   else if (route.page === 'admin') page = <div className="wrap"><Suspense fallback={<p className="muted">Loading…</p>}><Admin query={route.query} /></Suspense></div>;
   else page = <div className="wrap"><NotFound /></div>;

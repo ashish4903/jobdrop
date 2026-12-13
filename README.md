@@ -57,6 +57,25 @@ Supabase's built-in email service only sends a few emails per hour, and only to 
 people in your Supabase organization. That's enough for one admin. For more, add your own
 SMTP server under Authentication > Emails.
 
+### From the LinkedIn app (Android)
+
+JobDrop can be installed as an app, and then it shows up in Android's share menu.
+
+1. On your phone, sign in to `/admin` in Chrome. Under **Share from the LinkedIn app**, tap
+   **Install JobDrop app** (or Chrome's ⋮ menu > **Add to Home screen** > **Install**).
+2. In LinkedIn, open a job post, tap **Share** (or **Send**) and pick **JobDrop**.
+3. The **Add a job** form opens, filled in from what was shared. LinkedIn usually sends only the
+   post's link and a line of text, so open the post, copy its text into **Paste the post** and press
+   **Fill the form**. Selecting the post's text and sharing that to JobDrop sends everything at once.
+
+This works only on the phone where you're signed in to Admin. On anyone else's phone, a share opens
+the public **Share a job** form, already filled in, and comes to you for review like any shared job.
+The shared text stays in the browser tab (session storage) and never goes into the address bar.
+
+The app has a service worker (`public/sw.js`) only because phones need one to install a site. It
+caches nothing, so the job list is always fresh. iPhones can add JobDrop to the home screen but don't
+offer it in the share menu.
+
 ## Shared jobs
 
 Anyone can send an opening from `/share`: a link (LinkedIn post, careers page or application

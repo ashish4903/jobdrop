@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from './Link.jsx';
 import { EMPTY_SHARE, NOTE_MAX, checkShare } from '../lib/submissions.js';
 import { findOpenJobByLink, submitJob } from '../lib/api.js';
+import { navigate } from '../lib/router.js';
+import { isAdminDevice } from '../lib/saved.js';
+import { hasShareParams, readShared, stashShared } from '../lib/shareTarget.js';
 
 function Field({ label, error, hint, children, required }) {
   return (
@@ -20,8 +23,13 @@ const RULES = [
   ['🙌', 'Credit, if you like', "Add your first name and we'll show \"Shared by\" on the job."],
 ];
 
-export default function ShareJob() {
-  const [form, setForm] = useState(EMPTY_SHARE);
+export default function ShareJob({ query = new URLSearchParams() }) {
+  const fromApp = hasShareParams(query);
+  // Shared from another app (the installed JobDrop app's share target): start from what was shared.
+  const [form, setForm] = useState(() => {
+    const got = fromApp && readShared(query);
+    return got ? { ...EMPTY_SHARE, url: got.url, note: got.note } : EMPTY_SHARE;
+  });
   const [trap, setTrap] = useState('');
   const [errors, setErrors] = useState({});
   const [existing, setExisting] = useState(null);
@@ -37,6 +45,19 @@ export default function ShareJob() {
       return next;
     });
   };
+
+  useEffect(() => {
+    if (!fromApp) return;
+    const got = readShared(query);
+    // On the admin's own phone a share goes straight to the "Add a job" form, filled in.
+    if (got && isAdminDevice()) {
+      stashShared(got);
+      navigate('/admin?new&shared=1', { replace: true });
+    } else {
+      // Keep the shared text out of the address bar (and out of a reload).
+      navigate('/share', { replace: true });
+    }
+  }, [fromApp, query]);
 
   const send = async e => {
     e.preventDefault();
@@ -67,6 +88,8 @@ export default function ShareJob() {
     setForm(f => ({ ...EMPTY_SHARE, first_name: f.first_name, credit: f.credit }));
     setState('idle');
   };
+
+  if (fromApp && isAdminDevice()) return <p className="wrap muted">Opening the job form…</p>;
 
   return (
     <div className="wrap share-page">

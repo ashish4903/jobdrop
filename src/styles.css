@@ -859,5 +859,7 @@ h1, h2, h3 { color: var(--heading); }
 .meter-fill { height: 100%; border-radius: inherit; background: var(--grad); }
 .meter-fill.hot { background: var(--hot); }
 .usage-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.install-steps { display: grid; gap: 10px; margin: 0; padding-left: 20px; line-height: 1.5; }
+.install-steps li::marker { color: var(--accent); font-weight: 700; }
 .usage-counts li { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: .85rem; }
 .usage-counts strong { font-family: var(--display); }
