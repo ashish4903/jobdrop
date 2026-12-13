@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Usage & clean-up panel in `/admin`: database and poster storage against the free limits, counts of everything stored, and one tap to delete jobs that ended more than 60 days ago (with their posters). Run `supabase/schema.sql` again to add `admin_usage()`.
 - Feedback: a `/feedback` page (rating, type, message, and an optional email or phone for a reply, visible only to the admin) and a "Was this job helpful?" 👍/👎 on job pages. The admin sees feedback with reply links and per-job vote totals in `/admin`. Run `supabase/schema.sql` again to add the `feedback` and `job_votes` tables.
 - Share a job: anyone can send an opening from `/share` (a link, optional details, and an optional "Shared by <first name>" credit). Shared jobs are private until the admin publishes them from `/admin` > Shared with you, where "Add as job" fills in the job form. Links already on the site point to that job instead. Run `supabase/schema.sql` again to add the `submissions` table and the `shared_by` column.
 - Success stories: a `/stories` page and a home-page section where people who found work can share their story (first name or Anonymous, with a permission tick). Stories appear only after the admin approves them in `/admin`; email addresses, phone numbers and full names are refused by the form and the database. Run `supabase/schema.sql` again to add the `stories` table.
@@ -26,6 +27,7 @@
 - Admin page (`/admin`): email-link sign-in for the admin only; add, edit, close, reopen and delete jobs; paste a LinkedIn post to fill the form (with a warning about phone numbers); duplicate warning; optional hiring poster, shrunk to WebP in the browser; share right after publishing.
 
 ### Changed
+- The job list now comes from `/api/jobs`, cached by Vercel for 2 minutes and without descriptions (job pages load their own), so database traffic stays within the free plan as visits grow. The admin's device still reads the database directly.
 - Richer colours and alignment: deeper headings and softer lead text, coloured tags by kind (place, work mode, type, level), a thin accent in each company's colour on every card, a "Latest openings" heading with a count, and a darker WhatsApp green that passes contrast checks.
 - Job pages on wide screens use two columns: details on the left, and a sticky "Ready to apply?" panel (deadline, Apply, share) with the safety note on the right, lined up with the logo and menu.
 - Larger tap target for the logo link.

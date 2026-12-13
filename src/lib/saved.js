@@ -79,4 +79,6 @@ export const useSaved = () => useSyncExternalStore(subscribe, savedSnapshot, () 
 // ----- Admin shortcut (only a hint for showing the header link; the server decides access) -----
 
 export const setAdminHint = on => write(ADMIN_KEY, on ? '1' : null);
+/** True on a device where the admin has signed in (not a security check: only a UI hint). */
+export const isAdminDevice = () => read(ADMIN_KEY) === '1';
 export const useAdminHint = () => useSyncExternalStore(subscribe, () => read(ADMIN_KEY) === '1', () => false);

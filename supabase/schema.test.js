@@ -25,7 +25,7 @@ const SUPABASE_STUB = `
   create table storage.buckets (id text primary key, name text, public boolean,
     file_size_limit bigint, allowed_mime_types text[]);
   create table storage.objects (id uuid primary key default gen_random_uuid(),
-    bucket_id text, name text);
+    bucket_id text, name text, metadata jsonb);
   alter table storage.objects enable row level security;
   grant usage on schema storage, public to anon, authenticated;
   grant select, insert, update, delete on storage.objects to authenticated;
@@ -329,5 +329,21 @@ describe('helpful votes', () => {
     await as(null, () => vote(gone.id, false));
     await as(ADMIN, () => db.query('delete from public.jobs where id = $1', [gone.id]));
     expect((await db.query('select count(*)::int as n from public.job_votes where job_id = $1', [gone.id])).rows[0].n).toBe(0);
+  });
+});
+
+describe('admin usage', () => {
+  const usage = async () => (await db.query('select public.admin_usage() as u')).rows[0].u;
+
+  it('gives the admin sizes and counts, and nobody else anything', async () => {
+    await db.query(`insert into storage.objects (bucket_id, name, metadata) values ('posters', 'u.webp', '{"size": 1000}')`);
+    const u = await as(ADMIN, usage);
+    expect(u.db_bytes).toBeGreaterThan(0);
+    expect(u.poster_bytes).toBeGreaterThanOrEqual(1000);
+    for (const key of ['jobs_open', 'jobs_closed', 'jobs_expired', 'posters', 'stories', 'shares', 'feedback', 'votes']) {
+      expect(typeof u[key]).toBe('number');
+    }
+    expect(await as(OTHER, usage)).toBeNull();
+    await expect(as(null, usage)).rejects.toThrow(/permission denied/);
   });
 });

@@ -11,6 +11,9 @@ export const JOB_FIELDS = [
 
 const MAX_JOBS = 500;
 
+// The list leaves out descriptions (job pages load them), which keeps every visit small.
+export const LIST_FIELDS = JOB_FIELDS.split(',').filter(f => f !== 'description').join(',');
+
 function request(path, { fetchImpl = fetch, signal, config = supabaseConfig, method = 'GET', body, name = 'jobs' } = {}) {
   if (!config.url || !config.anonKey) return Promise.reject(new Error('not_configured'));
   const headers = { apikey: config.anonKey, Accept: 'application/json' };
@@ -23,10 +26,22 @@ function request(path, { fetchImpl = fetch, signal, config = supabaseConfig, met
   });
 }
 
-/** All open jobs, newest first. */
+/**
+ * All open jobs, newest first, without descriptions.
+ * Visitors get them from /api/jobs, which Vercel caches for 2 minutes so the database
+ * answers about once every 2 minutes instead of once per visit. The admin's device and
+ * the dev server (which has no /api) read the database directly, so changes show at once.
+ */
 export function fetchOpenJobs(opts = {}) {
+  const { direct = import.meta.env.DEV, fetchImpl = fetch, signal } = opts;
+  if (!direct) {
+    return fetchImpl('/api/jobs', { signal, headers: { Accept: 'application/json' } }).then(res => {
+      if (!res.ok) throw new Error(`jobs_${res.status}`);
+      return res.json();
+    });
+  }
   const q = new URLSearchParams({
-    select: JOB_FIELDS,
+    select: LIST_FIELDS,
     status: 'eq.published',
     expires_on: `gte.${opts.on || today()}`,
     order: 'created_at.desc',
