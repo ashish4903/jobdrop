@@ -93,6 +93,23 @@ Anyone can send a story from `/stories`. Nothing appears until you approve it:
   email addresses and phone numbers, and a story is only accepted with the permission tick.
 - If 50 stories are waiting, new ones are refused until you review some (a guard against spam).
 
+## Free-tier limits
+
+JobDrop runs on free plans. What matters as it grows:
+
+| Limit (free plan) | What uses it | What keeps it low |
+| --- | --- | --- |
+| Supabase database, 500 MB | Jobs (a few KB each), stories, shares, feedback, votes | **Usage & clean-up** in `/admin`: delete jobs that ended more than 60 days ago |
+| Supabase storage, 1 GB | Posters (WebP, under 200 KB each) | Posters are deleted with their job |
+| Supabase egress, about 5 GB a month | Every request the site makes to Supabase | Visitors get the job list from `/api/jobs`, cached by Vercel for 2 minutes and without descriptions, so the database answers about once every 2 minutes rather than once per visit. Job pages load just their own job |
+| Supabase pauses after 7 idle days | — | The daily keep-alive Action |
+| Vercel Hobby: bandwidth and function calls | Pages, `/api/jobs`, job previews, sitemap | Edge caching on every API response |
+
+New and changed jobs reach visitors within about 2 minutes. On the admin's own device the list
+always reads the database directly. Check the numbers in Supabase (Project > Usage) now and then.
+If the site outgrows the free plans, Supabase Pro and Vercel Pro are the next step (and Vercel
+Hobby is for non-commercial use only).
+
 ## Settings
 
 | Variable | Purpose |

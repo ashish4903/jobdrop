@@ -847,3 +847,17 @@ h1, h2, h3 { color: var(--heading); }
 .feedback-message { margin: 6px 0; white-space: pre-line; overflow-wrap: anywhere; }
 .feedback-row .contact { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
 .votes { margin: 2px 0 0; font-weight: 700; color: var(--ink-soft); }
+
+/* ---------- Admin usage ---------- */
+.admin-usage { margin-top: 28px; display: grid; gap: 10px; }
+.admin-usage h2 { margin: 0; font-size: 1.3rem; }
+.usage-card { display: grid; gap: 12px; padding: 16px; }
+.usage-card p { margin: 0; }
+.meter { display: grid; gap: 6px; }
+.meter-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-weight: 700; }
+.meter-track { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.meter-fill { height: 100%; border-radius: inherit; background: var(--grad); }
+.meter-fill.hot { background: var(--hot); }
+.usage-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.usage-counts li { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: .85rem; }
+.usage-counts strong { font-family: var(--display); }

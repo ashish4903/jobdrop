@@ -19,6 +19,7 @@ export default function Published({ id }) {
       <p className="tick" aria-hidden="true">✓</p>
       <h1>Published</h1>
       <p><strong>{job.title}</strong> at {job.company} is live.</p>
+      <p className="muted small">Visitors see it in the job list within about 2 minutes. Its own link works right away.</p>
       <h2>Share it</h2>
       <ShareButtons job={job} url={`${window.location.origin}/job/${job.id}`} />
       <div className="form-actions">

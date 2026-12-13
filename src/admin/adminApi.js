@@ -15,7 +15,7 @@ export async function isAdmin() {
 
 /** Every job (open, closed and expired), newest first. */
 export async function listAllJobs() {
-  const { data, error } = await supabase().from('jobs').select(JOB_FIELDS).order('created_at', { ascending: false }).limit(1000);
+  const { data, error } = await supabase().from('jobs').select(`${JOB_FIELDS},updated_at`).order('created_at', { ascending: false }).limit(1000);
   fail(error);
   return data;
 }
@@ -135,4 +135,11 @@ export async function voteCounts() {
   const { data, error } = await supabase().rpc('job_vote_counts');
   fail(error);
   return Object.fromEntries((data || []).map(r => [r.job_id, { up: Number(r.up), down: Number(r.down) }]));
+}
+
+/** Sizes and counts for the usage panel (admin-only on the server). */
+export async function usage() {
+  const { data, error } = await supabase().rpc('admin_usage');
+  fail(error);
+  return data;
 }

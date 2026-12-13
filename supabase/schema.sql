@@ -410,6 +410,36 @@ $$;
 revoke all on function public.job_vote_counts() from public;
 grant execute on function public.job_vote_counts() to authenticated;
 
+-- ---------- Usage (for the admin's free-tier panel) ----------
+-- Sizes and counts only; returns null for anyone who isn't an admin.
+create or replace function public.admin_usage()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (select public.is_admin()) then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'db_bytes', pg_database_size(current_database()),
+    'jobs_open', (select count(*) from public.jobs where status = 'published' and expires_on >= current_date),
+    'jobs_closed', (select count(*) from public.jobs where status = 'closed'),
+    'jobs_expired', (select count(*) from public.jobs where status = 'published' and expires_on < current_date),
+    'posters', (select count(*) from storage.objects where bucket_id = 'posters'),
+    'poster_bytes', (select coalesce(sum((metadata ->> 'size')::bigint), 0) from storage.objects where bucket_id = 'posters'),
+    'stories', (select count(*) from public.stories),
+    'shares', (select count(*) from public.submissions),
+    'feedback', (select count(*) from public.feedback),
+    'votes', (select count(*) from public.job_votes)
+  );
+end;
+$$;
+revoke all on function public.admin_usage() from public;
+grant execute on function public.admin_usage() to authenticated;
+
 -- ---------- Make yourself the admin ----------
 -- 1. In Authentication > Sign In / Providers, turn off "Allow new users to sign up",
 --    so nobody else can create an account.

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchJob, fetchOpenJobs, posterUrl } from './api.js';
+import { JOB_FIELDS, LIST_FIELDS, fetchJob, fetchOpenJobs, posterUrl } from './api.js';
 
 const config = { url: 'https://proj.supabase.co', anonKey: 'sb_publishable_test' };
 const ok = body => vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(body) });
@@ -7,7 +7,7 @@ const ok = body => vi.fn().mockResolvedValue({ ok: true, json: () => Promise.res
 describe('api', () => {
   it('asks only for open jobs, newest first, with the public key', async () => {
     const fetchImpl = ok([]);
-    await fetchOpenJobs({ fetchImpl, config, on: '2026-12-11' });
+    await fetchOpenJobs({ fetchImpl, config, on: '2026-12-11', direct: true });
     const [url, init] = fetchImpl.mock.calls[0];
     const u = new URL(url);
     expect(u.origin + u.pathname).toBe('https://proj.supabase.co/rest/v1/jobs');
@@ -16,6 +16,19 @@ describe('api', () => {
     expect(u.searchParams.get('order')).toBe('created_at.desc');
     expect(init.headers.apikey).toBe('sb_publishable_test');
     expect(init.headers.Authorization).toBeUndefined();
+    expect(u.searchParams.get('select').split(',')).not.toContain('description');
+  });
+
+  it('gives visitors the cached list from /api/jobs', async () => {
+    const fetchImpl = ok([{ id: 'a' }]);
+    expect(await fetchOpenJobs({ fetchImpl, config, direct: false })).toEqual([{ id: 'a' }]);
+    expect(fetchImpl.mock.calls[0][0]).toBe('/api/jobs');
+    const failing = vi.fn().mockResolvedValue({ ok: false, status: 502 });
+    await expect(fetchOpenJobs({ fetchImpl: failing, direct: false })).rejects.toThrow('jobs_502');
+  });
+
+  it('keeps the list and single-job fields in step', () => {
+    expect(LIST_FIELDS.split(',')).toEqual(JOB_FIELDS.split(',').filter(f => f !== 'description'));
   });
 
   it('returns one job or null', async () => {
@@ -25,8 +38,8 @@ describe('api', () => {
 
   it('fails clearly when the server or settings are missing', async () => {
     const fetchImpl = vi.fn().mockResolvedValue({ ok: false, status: 503 });
-    await expect(fetchOpenJobs({ fetchImpl, config })).rejects.toThrow('jobs_503');
-    await expect(fetchOpenJobs({ fetchImpl, config: { url: '', anonKey: '' } })).rejects.toThrow('not_configured');
+    await expect(fetchOpenJobs({ fetchImpl, config, direct: true })).rejects.toThrow('jobs_503');
+    await expect(fetchOpenJobs({ fetchImpl, config: { url: '', anonKey: '' }, direct: true })).rejects.toThrow('not_configured');
   });
 
   it('builds poster URLs safely', () => {
