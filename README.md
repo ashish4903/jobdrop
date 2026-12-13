@@ -102,9 +102,14 @@ those boards and suggest new roles for you to review. Nothing is posted automati
 | Lever | `jobs.lever.co/<company>` |
 | Ashby | `jobs.ashbyhq.com/<company>` |
 | SmartRecruiters | `jobs.smartrecruiters.com/<company>` |
+| CareerPuck | `app.careerpuck.com/job-board/<company>` |
 
 Open a company's Careers page and click any job. If the address is on one of these sites, the
 company can be followed. LinkedIn, Naukri and Workday can't be followed: they have no public feed.
+
+CareerPuck's job list is public (its own pages read it, without a login, and its robots.txt allows
+everything) but isn't documented for other apps, so it could change. If it does, the company shows
+"Couldn't load" and nothing else is affected.
 
 **In `/admin` > Company feeds:**
 
@@ -122,7 +127,7 @@ company can be followed. LinkedIn, Naukri and Workday can't be followed: they ha
 
 **Pause** stops checking a company; **Remove** stops following it (jobs you posted stay).
 
-`/api/feeds` calls only those four fixed API hosts, with a checked company name, and sends back at
+`/api/feeds` calls only those five fixed API hosts, with a checked company name, and sends back at
 most 150 roles. The `sources` and `feed_skips` tables can only be read or changed by the admin.
 
 ## Feedback

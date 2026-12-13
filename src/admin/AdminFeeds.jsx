@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { navigate } from '../lib/router.js';
 import { clearJobsCache } from '../lib/useJobs.js';
 import { isOpen } from '../lib/jobs.js';
-import { BOARDS, checkSource, loadFeed, parseBoardLink, stashRole, suggestions, takenDown } from '../lib/feeds.js';
+import { BOARDS, BOARD_NAMES, checkSource, loadFeed, parseBoardLink, stashRole, suggestions, takenDown } from '../lib/feeds.js';
 import {
   addSource, closeJob, listFeedJobs, listSkips, listSources, removeSource, setSourceActive, skipRole,
 } from './adminApi.js';
@@ -73,7 +73,7 @@ function AddSource({ onAdded }) {
         <input value={form.link} onChange={set('link')} inputMode="url" autoComplete="off" placeholder="https://jobs.lever.co/acme" />
         {errors.link
           ? <small className="field-error">{errors.link}</small>
-          : <small className="muted">{board ? `${BOARDS[board.ats]} · ${board.slug}` : 'A link on boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com or jobs.smartrecruiters.com.'}</small>}
+          : <small className="muted">{board ? `${BOARDS[board.ats]} · ${board.slug}` : 'A link on boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com, jobs.smartrecruiters.com or app.careerpuck.com.'}</small>}
       </label>
       <label className={errors.company ? 'field has-error' : 'field'}>
         <span>Company name</span>
@@ -249,7 +249,7 @@ export default function AdminFeeds() {
           <p className="admin-title feed-sub">Companies you follow</p>
           {sources.length === 0 && (
             <p className="muted small">
-              Follow companies that post on Greenhouse, Lever, Ashby or SmartRecruiters, and their new roles in your places
+              Follow companies that post on {BOARD_NAMES}, and their new roles in your places
               show up here to review and publish.
             </p>
           )}

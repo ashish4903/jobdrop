@@ -1,8 +1,9 @@
-// Company career feeds: the public job-board APIs of Greenhouse, Lever, Ashby and SmartRecruiters.
-// Only these four fixed hosts are ever called, with a checked company slug, so /api/feeds can't be
+// Company career feeds: the public job-board APIs of Greenhouse, Lever, Ashby and SmartRecruiters,
+// and CareerPuck's public job-board data (what its own pages read; not documented for other apps).
+// Only these five fixed hosts are ever called, with a checked company slug, so /api/feeds can't be
 // pointed at any other server. Every role becomes the same small shape (see role() below).
 
-export const ATS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters'];
+export const ATS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'careerpuck'];
 export const SLUG = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/;
 const PLACE = /^[a-z][a-z -]{0,29}$/;
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -16,6 +17,7 @@ const URLS = {
   lever: slug => `https://api.lever.co/v0/postings/${enc(slug)}?mode=json`,
   ashby: slug => `https://api.ashbyhq.com/posting-api/job-board/${enc(slug)}`,
   smartrecruiters: (slug, offset = 0) => `https://api.smartrecruiters.com/v1/companies/${enc(slug)}/postings?limit=${SR_PAGE}&offset=${offset}`,
+  careerpuck: slug => `https://api.careerpuck.com/v1/public/job-boards/${enc(slug)}`,
 };
 
 /** "india, Pune,remote" -> ['india', 'pune', 'remote'] (sorted, at most 10), or null if any is unusable. */
@@ -25,7 +27,14 @@ export function cleanPlaces(raw) {
   return [...new Set(list)].sort();
 }
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', hellip: '…', bull: '•' };
+const ENTITIES = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“',
+  hellip: '…', bull: '•', centerdot: '·', middot: '·',
+  // HTML5 names for punctuation (CareerPuck escapes nearly every symbol this way)
+  semi: ';', sol: '/', bsol: String.fromCharCode(92), colon: ':', comma: ',', period: '.', excl: '!', quest: '?', num: '#',
+  equals: '=', plus: '+', percnt: '%', dollar: '$', lowbar: '_', verbar: '|', ast: '*', hyphen: '-',
+  lpar: '(', rpar: ')', lbrack: '[', rbrack: ']', lbrace: '{', rbrace: '}',
+};
 const decode = s => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
   if (e[0] === '#') {
     const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
@@ -147,6 +156,19 @@ const NORMALISE = {
     url: `https://jobs.smartrecruiters.com/${enc(slug)}/${enc(j.id)}`,
     posted: day(j.releasedDate),
     description: '', // the list has none; the admin opens the posting
+  })),
+  careerpuck: data => list(data?.jobs).filter(j => !j.status || j.status === 'public').map(j => ({
+    id: j.atsSourceId || j.permalink,
+    title: j.title,
+    company: data.employerProfile?.name,
+    location: j.location,
+    extra: list(j.offices).map(o => o?.name),
+    remote: /remote/i.test(`${j.workplaceType || ''} ${j.location || ''}`),
+    type: j.workType,
+    url: https(j.publicUrl),
+    apply_url: https(j.applyUrl),
+    posted: day(j.postedAt),
+    description: plain([j.salaryDescription && `Salary: ${text(j.salaryDescription)}`, htmlToText(j.content)].filter(Boolean).join('\n\n')),
   })),
 };
 
