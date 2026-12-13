@@ -134,8 +134,11 @@ but no description, as with SmartRecruiters.
 1. **Follow a company:** paste its careers page or board link, add place keywords (for example
    `india, pune, remote`) and press **Find job board** (for a company page) or **Test** (for a
    board link) to see how many roles match. Then **Add company**.
-2. **Suggested:** each time you open Admin, every followed board is checked (through `/api/feeds`,
-   cached for 30 minutes). Roles in your places that you haven't posted or skipped are listed.
+2. **Suggested:** roles in your places that you haven't posted or skipped, saved by the automatic
+   checks (below). A company the automatic checks haven't reached yet (just added, or before the
+   checks are set up) is read live through `/api/feeds` (cached for 30 minutes) when you open Admin.
+   Roles marked **AI-read · check details** were read from a page by AI (coming in a later change):
+   check every field.
    - **Review & publish** opens the job form filled in from the board: title, company, location,
      apply link and description, plus a guess at the type, work mode, level and field. Check it
      and publish.
@@ -145,9 +148,50 @@ but no description, as with SmartRecruiters.
    loaded fully are compared, so a board that's down never suggests closing anything.
 
 **Pause** stops checking a company; **Remove** stops following it (jobs you posted stay).
+**Auto-publish** makes a company's new roles go live without review (see below); **Stop
+auto-publish** turns it off.
+
+### Automatic checks (free, twice a day)
+
+`.github/workflows/harvest.yml` runs `scripts/harvest/run.js` at 01:30 and 13:30 UTC (7 AM and
+7 PM in India), and any time from the Actions tab (**Check company feeds** → **Run workflow**).
+GitHub Actions is free for public repositories. For each active company it:
+
+1. reads the job board (Workday gets up to 60 full descriptions per company, within 2 minutes);
+2. saves the roles in your places, at most 500, in `feed_roles` for Suggested, and the keys of
+   every role on the board. A company whose check fails keeps its roles and shows why;
+3. publishes roles of companies set to **Auto-publish**, but only roles first seen after it was
+   switched on (never the backlog), not read by AI, not skipped and not already posted. Each goes
+   through the same checks as the job form, or stays in Suggested;
+4. closes published jobs whose role was missing from **two complete** runs in a row. A partial
+   or failed run never counts.
+
+The run's summary (each company, what was published, skipped and closed) is on its page in the
+Actions tab, and GitHub emails you if a run fails. Admin shows "last run … ago", and warns when
+no run has happened for over 26 hours: GitHub pauses schedules in repositories with no changes
+for 60 days, and **Run workflow** starts them again.
+
+**Security:** the run signs in as a separate **feed bot** user, never with the service key. The
+bot has no rights on any table. It can only call five functions in `supabase/schema.sql`
+(`bot_sources`, `bot_save`, `bot_to_publish`, `bot_publish`, `bot_close_gone`), each of which
+checks that the caller is the bot and does one narrow thing. `bot_publish` re-checks that the
+role may be published. Its password lives only in GitHub's encrypted secrets.
+
+**Set up once** (also at the end of `supabase/schema.sql`):
+
+1. Run `supabase/schema.sql` again.
+2. Supabase → Authentication → Users → **Add user** → **Create new user**: an email used only for
+   this (it never receives mail) and a long random password. Tick **Auto Confirm User**.
+3. In the SQL Editor:
+   `insert into public.bots (user_id) select id from auth.users where email = '<that email>';`
+4. GitHub → the repository → Settings → Secrets and variables → Actions:
+   - **Secrets:** `JOBDROP_BOT_EMAIL`, `JOBDROP_BOT_PASSWORD`
+   - **Variables:** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (the public values the site uses)
+5. Actions → **Check company feeds** → **Run workflow**, then open Admin.
 
 `/api/feeds` calls only those fixed API hosts (for Workday, `<company>.wdN.myworkdayjobs.com`), with a checked company name, and sends back at
-most 150 roles. The `sources` and `feed_skips` tables can only be read or changed by the admin.
+most 150 roles. The `sources` and `feed_skips` tables can only be read or changed by the admin,
+and `feed_roles` can only be read by the admin (the bot writes it through `bot_save`).
 
 ## Feedback
 

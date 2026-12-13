@@ -402,3 +402,115 @@ describe('company feeds', () => {
     await as(ADMIN, () => insert(job({ title: 'Hand-posted 2' })));
   });
 });
+
+describe('the feed bot', () => {
+  const BOT = '00000000-0000-4000-8000-000000000003';
+  const call = (user, fn, args = []) =>
+    as(user, () => db.query(`select * from public.${fn}(${args.map((_, i) => `$${i + 1}`).join(', ')})`, args));
+  const role = (n, extra = {}) => ({
+    key: `lever:botco:r${n}`, title: `Role ${n}`, company: 'BotCo', location: 'Pune, India', remote: false, type: 'Full-time',
+    url: `https://jobs.lever.co/botco/r${n}`, apply_url: `https://jobs.lever.co/botco/r${n}/apply`, posted: '2026-12-10',
+    description: `About role ${n}`, ...extra,
+  });
+  const keys = (...ns) => ns.map(n => `lever:botco:r${n}`);
+  let source;
+  const save = (roles, all, complete = true, error = null, user = BOT) =>
+    call(user, 'bot_save', [source.id, JSON.stringify(roles), all, complete, error]);
+  const saved = async () => (await db.query(
+    'select feed_key, missed, description from public.feed_roles where source_id = $1 order by feed_key', [source.id],
+  )).rows;
+  const sourceRow = async () => (await db.query('select * from public.sources where id = $1', [source.id])).rows[0];
+  const jobRow = {
+    title: 'Role 10', company: 'BotCo', location: 'Pune, India', job_type: 'full-time', work_mode: 'onsite',
+    experience: 'fresher', category: 'software', skills: ['React'], description: 'About', apply_url: 'https://jobs.lever.co/botco/r10/apply',
+  };
+
+  beforeAll(async () => {
+    await db.query(`insert into auth.users (id, email) values ($1, 'bot@example.com')`, [BOT]);
+    await db.query('insert into public.bots (user_id) values ($1)', [BOT]);
+    source = (await as(ADMIN, () => db.query(
+      "insert into public.sources (ats, slug, company, places) values ('lever', 'botco', 'BotCo', '{india}') returning *",
+    ))).rows[0];
+  });
+
+  it('is not an admin and has no table rights of its own', async () => {
+    expect((await call(BOT, 'is_admin')).rows[0].is_admin).toBe(false);
+    expect((await call(BOT, 'is_bot')).rows[0].is_bot).toBe(true);
+    expect((await call(ADMIN, 'is_bot')).rows[0].is_bot).toBe(false);
+    for (const table of ['sources', 'feed_roles', 'feed_skips', 'feedback', 'submissions', 'admins', 'bots']) {
+      const seen = await as(BOT, () => db.query(`select * from public.${table}`).then(r => r.rows.length, () => 0));
+      expect(seen, table).toBe(0);
+    }
+    await as(BOT, () => db.query('update public.sources set auto_publish = true'));
+    expect((await sourceRow()).auto_publish).toBe(false);
+    await expect(as(BOT, () => insert(job({ title: 'Bot job' })))).rejects.toThrow(/row-level|permission|denied/);
+  });
+
+  it('only the bot can call the bot functions', async () => {
+    for (const user of [null, OTHER, ADMIN]) {
+      await expect(call(user, 'bot_sources')).rejects.toThrow(/feed bot|permission/);
+      await expect(save([role(1)], keys(1), true, null, user)).rejects.toThrow(/feed bot|permission/);
+      await expect(call(user, 'bot_to_publish')).rejects.toThrow(/feed bot|permission/);
+      await expect(call(user, 'bot_close_gone')).rejects.toThrow(/feed bot|permission/);
+    }
+    expect(await saved()).toEqual([]);
+    const listed = (await call(BOT, 'bot_sources')).rows;
+    expect(listed.find(s => s.slug === 'botco')).toMatchObject({ ats: 'lever', company: 'BotCo', places: ['india'] });
+  });
+
+  it('saves roles, keeps descriptions it already has, and records the run', async () => {
+    const n = (await save([role(1), role(2), role(3, { description: '' })], keys(1, 2, 3, 9))).rows[0].bot_save;
+    expect(n).toBe(3);
+    await save([role(1, { description: '' })], keys(1, 2, 3), false);
+    const rows = await saved();
+    expect(rows.map(r => r.feed_key)).toEqual(keys(1, 2, 3));
+    expect(rows[0].description).toBe('About role 1');
+    expect(await sourceRow()).toMatchObject({ last_ok: true, last_complete: false, last_count: 1, last_total: 3, last_error: null });
+    expect((await sourceRow()).last_run_at).toBeTruthy();
+    expect((await as(ADMIN, () => db.query('select feed_key from public.feed_roles'))).rows.length).toBeGreaterThanOrEqual(3);
+    expect((await as(OTHER, () => db.query('select feed_key from public.feed_roles'))).rows).toEqual([]);
+  });
+
+  it("skips other companies' keys and malformed roles", async () => {
+    await save([role(1), role(5, { key: 'lever:other:r5' }), role(6, { url: 'http://insecure.example/r6' }), role(7, { title: '' })], keys(1, 2, 3), false);
+    expect((await saved()).map(r => r.feed_key)).toEqual(keys(1, 2, 3));
+  });
+
+  it('records a failed run without touching the roles', async () => {
+    await save([], [], false, 'The job board answered 503.');
+    expect(await sourceRow()).toMatchObject({ last_ok: false, last_error: 'The job board answered 503.' });
+    expect(await saved()).toHaveLength(3);
+  });
+
+  it('publishes only new roles of auto-publish companies, and closes roles taken down', async () => {
+    expect((await call(BOT, 'bot_to_publish')).rows).toEqual([]); // auto-publish is off
+    await expect(call(BOT, 'bot_publish', ['lever:botco:r3', JSON.stringify(jobRow)])).rejects.toThrow(/not set to publish/);
+
+    await as(ADMIN, () => db.query('update public.sources set auto_publish = true where id = $1', [source.id]));
+    expect((await sourceRow()).auto_publish_since).toBeTruthy();
+    expect((await call(BOT, 'bot_to_publish')).rows).toEqual([]); // the backlog stays for review
+    await save([role(1), role(2), role(3), role(4), role(8, { method: 'ai' })], keys(1, 2, 3, 4, 8));
+    await as(ADMIN, () => db.query("insert into public.feed_skips (feed_key) values ('lever:botco:r4')"));
+    expect((await call(BOT, 'bot_to_publish')).rows).toEqual([]); // r4 skipped, r8 read by AI
+
+    await save([role(1), role(10)], keys(1, 10));
+    expect((await call(BOT, 'bot_to_publish')).rows.map(r => r.feed_key)).toEqual(['lever:botco:r10']);
+    const id = (await call(BOT, 'bot_publish', ['lever:botco:r10', JSON.stringify(jobRow)])).rows[0].bot_publish;
+    const posted = (await db.query('select title, status, feed_key, skills from public.jobs where id = $1', [id])).rows[0];
+    expect(posted).toEqual({ title: 'Role 10', status: 'published', feed_key: 'lever:botco:r10', skills: ['React'] });
+    expect((await call(BOT, 'bot_to_publish')).rows).toEqual([]);
+    await expect(call(BOT, 'bot_publish', ['lever:botco:r10', JSON.stringify(jobRow)])).rejects.toThrow(/not set to publish/);
+
+    // r10 leaves the board: two complete runs without it close the job; a partial list never counts
+    await save([role(1)], keys(1));
+    expect((await call(BOT, 'bot_close_gone')).rows[0].bot_close_gone).toBe(0);
+    await save([role(1)], keys(1), false);
+    expect((await call(BOT, 'bot_close_gone')).rows[0].bot_close_gone).toBe(0);
+    await save([role(1)], keys(1));
+    expect((await call(BOT, 'bot_close_gone')).rows[0].bot_close_gone).toBe(1);
+    expect((await db.query('select status from public.jobs where id = $1', [id])).rows[0].status).toBe('closed');
+
+    await as(ADMIN, () => db.query('update public.sources set auto_publish = false where id = $1', [source.id]));
+    expect((await sourceRow()).auto_publish_since).toBeNull();
+  });
+});

@@ -145,7 +145,29 @@ export async function usage() {
 }
 
 // ---------- Company career feeds ----------
-const SOURCE_FIELDS = 'id,ats,slug,company,places,active,created_at';
+const SOURCE_FIELDS = 'id,ats,slug,company,places,active,created_at,auto_publish,auto_publish_since,'
+  + 'last_run_at,last_ok,last_complete,last_count,last_total,last_error';
+// Roles saved by the automatic runs, without descriptions (loaded one at a time when publishing).
+const FEED_ROLE_FIELDS = 'feed_key,source_id,title,company,location,remote,type,url,apply_url,posted,method,missed';
+
+export async function listFeedRoles() {
+  const { data, error } = await supabase().from('feed_roles').select(FEED_ROLE_FIELDS).limit(5000);
+  fail(error);
+  return data;
+}
+
+export async function feedRoleDescription(feedKey) {
+  const { data, error } = await supabase().from('feed_roles').select('description').eq('feed_key', feedKey).maybeSingle();
+  fail(error);
+  return data?.description || '';
+}
+
+export async function setAutoPublish(id, autoPublish) {
+  const { data, error } = await supabase().from('sources').update({ auto_publish: autoPublish }).eq('id', id)
+    .select(SOURCE_FIELDS).single();
+  fail(error);
+  return data;
+}
 
 export async function listSources() {
   const { data, error } = await supabase().from('sources').select(SOURCE_FIELDS).order('company').limit(100);
