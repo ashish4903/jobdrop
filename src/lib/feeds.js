@@ -8,27 +8,33 @@ export const BOARDS = {
   lever: 'Lever',
   ashby: 'Ashby',
   smartrecruiters: 'SmartRecruiters',
+  careerpuck: 'CareerPuck',
 };
+export const BOARD_NAMES = 'Greenhouse, Lever, Ashby, SmartRecruiters or CareerPuck';
 const SLUG = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/;
 const PLACE = /^[a-z][a-z -]{0,29}$/;
 
-// Careers-page hosts -> board. The first path segment is the company's name on the board.
+// Careers-page hosts -> board, and where the company's name sits in the path
+// (first segment, or after /job-board/ on CareerPuck).
 const HOSTS = [
   [/^(job-)?boards(\.eu)?\.greenhouse\.io$/, 'greenhouse'],
   [/^jobs(\.eu)?\.lever\.co$/, 'lever'],
   [/^jobs\.ashbyhq\.com$/, 'ashby'],
   [/^(jobs|careers)\.smartrecruiters\.com$/, 'smartrecruiters'],
+  [/^app\.careerpuck\.com$/, 'careerpuck', 'job-board'],
 ];
 
-/** A careers-page link (or "board/slug") -> { ats, slug }, or null if it isn't one of the four boards. */
+/** A careers-page link (or "board/slug") -> { ats, slug }, or null if it isn't one of the supported boards. */
 export function parseBoardLink(input) {
   const raw = String(input || '').trim();
   try {
     const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
     const hit = HOSTS.find(([re]) => re.test(u.hostname.toLowerCase()));
     if (!hit) return null;
+    const parts = u.pathname.split('/').filter(Boolean);
+    if (hit[2] && parts.shift() !== hit[2]) return null;
     // Greenhouse's embed link: boards.greenhouse.io/embed/job_board?for=acme
-    const slug = u.searchParams.get('for') || u.pathname.split('/').filter(Boolean)[0] || '';
+    const slug = (hit[1] === 'greenhouse' && u.searchParams.get('for')) || parts[0] || '';
     return SLUG.test(slug) && slug !== 'embed' ? { ats: hit[1], slug } : null;
   } catch {
     return null;
@@ -48,7 +54,7 @@ export function checkSource({ link, ats, slug, company, places }) {
   const fromLink = link ? parseBoardLink(link) : null;
   const board = fromLink?.ats || ats;
   const name = fromLink?.slug || String(slug || '').trim();
-  if (!BOARDS[board] || !SLUG.test(name)) errors.link = 'Paste a careers-page link from Greenhouse, Lever, Ashby or SmartRecruiters.';
+  if (!BOARDS[board] || !SLUG.test(name)) errors.link = `Paste a careers-page link from ${BOARD_NAMES}.`;
   const companyName = String(company || '').trim();
   if (!companyName || companyName.length > 80) errors.company = 'Add the company name.';
   const keywords = parsePlaces(places);

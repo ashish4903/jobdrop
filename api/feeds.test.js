@@ -47,6 +47,22 @@ const srPage = (ids, total) => ({
   })),
 });
 
+const CAREERPUCK = {
+  employerProfile: { name: 'Avalara' },
+  jobs: [
+    {
+      permalink: '_AliOCRh', status: 'public', atsSourceId: '2026-17309', title: 'Account Development Representative',
+      content: '&lt;h3&gt;What You&amp;apos&semi;ll Do&lt;&sol;h3&gt;&lt;p&gt;Grow pipeline&comma; learn sales&period;&lt;&sol;p&gt;',
+      location: 'Pune, India', offices: [{ name: 'Pune, India' }], workType: 'Regular', workplaceType: null,
+      salaryDescription: '₹1,642,400 - ₹2,792,000 / year',
+      publicUrl: 'https://app.careerpuck.com/job-board/acme/job/2026-17309', applyUrl: 'https://careers-acme.icims.com/jobs/17309/job',
+      postedAt: '2026-12-13T17:14:49.395Z',
+    },
+    { permalink: 'p2', status: 'private', atsSourceId: '2026-1', title: 'Hidden', location: 'Pune, India', publicUrl: 'https://app.careerpuck.com/job-board/acme/job/2026-1' },
+    { permalink: 'p3', status: 'public', title: 'Remote tester', location: 'Anywhere', workplaceType: 'Remote', publicUrl: 'https://app.careerpuck.com/job-board/acme/job/p3' },
+  ],
+};
+
 const call = (query, fetchImpl) => handler(new Request(`https://jobdrop.example/api/feeds?${query}`), { fetchImpl });
 
 describe('normalising each job board', () => {
@@ -80,8 +96,19 @@ describe('normalising each job board', () => {
     expect(r).toMatchObject({ key: 'smartrecruiters:Acme:744000166719019', url: 'https://jobs.smartrecruiters.com/Acme/744000166719019', description: '' });
   });
 
+  it('CareerPuck: public roles only, salary first, HTML5 punctuation names decoded', () => {
+    const roles = normalise('careerpuck', 'acme', CAREERPUCK);
+    expect(roles.map(r => r.title)).toEqual(['Account Development Representative', 'Remote tester']);
+    expect(roles[0]).toMatchObject({
+      key: 'careerpuck:acme:2026-17309', company: 'Avalara', location: 'Pune, India', type: 'Regular', remote: false,
+      url: 'https://app.careerpuck.com/job-board/acme/job/2026-17309', apply_url: 'https://careers-acme.icims.com/jobs/17309/job', posted: '2026-12-13',
+    });
+    expect(roles[0].description).toBe("Salary: ₹1,642,400 - ₹2,792,000 / year\n\nWhat You'll Do\nGrow pipeline, learn sales.");
+    expect(roles[1]).toMatchObject({ key: 'careerpuck:acme:p3', remote: true, apply_url: 'https://app.careerpuck.com/job-board/acme/job/p3' });
+  });
+
   it('ignores answers of the wrong shape', () => {
-    for (const ats of ['greenhouse', 'lever', 'ashby', 'smartrecruiters']) {
+    for (const ats of ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'careerpuck']) {
       expect(normalise(ats, 'acme', null)).toEqual([]);
       expect(normalise(ats, 'acme', { jobs: 'x', content: 1 })).toEqual([]);
     }
@@ -113,7 +140,7 @@ describe('helpers', () => {
 describe('/api/feeds', () => {
   it('calls only the fixed host for each board', async () => {
     const hosts = {};
-    for (const ats of ['greenhouse', 'lever', 'ashby', 'smartrecruiters']) {
+    for (const ats of ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'careerpuck']) {
       const fetchImpl = vi.fn(async () => Response.json(ats === 'smartrecruiters' ? srPage([], 0) : ats === 'lever' ? [] : { jobs: [] }));
       await call(`ats=${ats}&slug=acme`, fetchImpl);
       const [url, init] = fetchImpl.mock.calls[0];
@@ -121,7 +148,7 @@ describe('/api/feeds', () => {
       expect(init.redirect).toBe('error');
     }
     expect(hosts).toEqual({
-      greenhouse: 'boards-api.greenhouse.io', lever: 'api.lever.co', ashby: 'api.ashbyhq.com', smartrecruiters: 'api.smartrecruiters.com',
+      greenhouse: 'boards-api.greenhouse.io', lever: 'api.lever.co', ashby: 'api.ashbyhq.com', smartrecruiters: 'api.smartrecruiters.com', careerpuck: 'api.careerpuck.com',
     });
   });
 

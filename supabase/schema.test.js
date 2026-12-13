@@ -377,6 +377,14 @@ describe('company feeds', () => {
     await expect(as(ADMIN, () => db.query('insert into public.feed_skips (feed_key) values ($1)', ['https://evil.example']))).rejects.toThrow(/check/);
   });
 
+  it('accepts CareerPuck boards, skips and jobs', async () => {
+    const src = (await as(ADMIN, () => addSource({ ats: 'careerpuck', slug: 'avalara', company: 'Avalara', places: ['india'] }))).rows[0];
+    expect(src.ats).toBe('careerpuck');
+    await as(ADMIN, () => db.query('insert into public.feed_skips (feed_key) values ($1)', ['careerpuck:avalara:2026-1']));
+    const row = await as(ADMIN, () => insert(job({ title: 'From CareerPuck', feed_key: 'careerpuck:avalara:2026-17309' })));
+    expect(row.feed_key).toBe('careerpuck:avalara:2026-17309');
+  });
+
   it('keeps one job per feed role', async () => {
     const first = await as(ADMIN, () => insert(job({ title: 'From a feed', feed_key: 'lever:acme:ad208490-4052-4f91-a57e-433f2d1e484b' })));
     expect(first.feed_key).toMatch(/^lever:/);

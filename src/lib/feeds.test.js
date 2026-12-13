@@ -14,10 +14,16 @@ describe('careers-page links', () => {
     expect(parseBoardLink('https://jobs.lever.co/acme?team=x')).toEqual({ ats: 'lever', slug: 'acme' });
     expect(parseBoardLink('https://jobs.ashbyhq.com/acme/1234')).toEqual({ ats: 'ashby', slug: 'acme' });
     expect(parseBoardLink('https://jobs.smartrecruiters.com/Acme1/744000')).toEqual({ ats: 'smartrecruiters', slug: 'Acme1' });
+    expect(parseBoardLink('https://app.careerpuck.com/job-board/avalara')).toEqual({ ats: 'careerpuck', slug: 'avalara' });
+    expect(parseBoardLink('app.careerpuck.com/job-board/avalara/job/2026-17309?shareable=1')).toEqual({ ats: 'careerpuck', slug: 'avalara' });
   });
 
   it('refuses other sites and odd names', () => {
-    for (const bad of ['https://acme.example/careers', 'https://evil.lever.co.example/acme', 'https://jobs.lever.co/', 'https://jobs.lever.co/a%20b', 'not a link', '']) {
+    for (const bad of [
+      'https://acme.example/careers', 'https://evil.lever.co.example/acme', 'https://jobs.lever.co/', 'https://jobs.lever.co/a%20b', 'not a link', '',
+      'https://app.careerpuck.com/avalara', 'https://app.careerpuck.com/job-board/', 'https://app.careerpuck.com.evil.example/job-board/avalara',
+      'https://jobs.lever.co/?for=other', // ?for= only counts on Greenhouse
+    ]) {
       expect(parseBoardLink(bad)).toBeNull();
     }
   });
