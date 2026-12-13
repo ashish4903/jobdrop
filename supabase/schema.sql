@@ -5,8 +5,10 @@
 --   * Anyone: read published jobs that have not expired.
 --   * Anyone: send a success story (it waits for review) and read approved stories.
 --   * Anyone: share a job opening. Only admins can see shared jobs.
+--   * Anyone: send feedback and vote on whether an open job was helpful. Only admins
+--     can read feedback (including any contact details) and vote counts.
 --   * Admins (listed in public.admins): read everything, add, edit and delete jobs,
---     upload posters, approve or delete stories, and review shared jobs.
+--     upload posters, approve or delete stories, review shared jobs and feedback.
 -- The browser only ever has the public "anon" key; these rules are what protect the data.
 
 -- ---------- Admins ----------
@@ -284,6 +286,129 @@ create policy "Admins clear shared jobs" on public.submissions
 revoke all on public.submissions from anon, authenticated;
 grant insert (url, note, first_name, credit) on public.submissions to anon, authenticated;
 grant select, delete on public.submissions to authenticated;
+
+-- ---------- Feedback ----------
+-- Private to admins. Contact details are optional: only for people who want a reply,
+-- and they're deleted together with the message.
+create table if not exists public.feedback (
+  id         uuid primary key default gen_random_uuid(),
+  rating     smallint check (rating between 1 and 5),
+  kind       text not null default 'other' check (kind in ('idea', 'problem', 'praise', 'other')),
+  message    text not null check (char_length(message) between 5 and 2000),
+  contact    text check (
+    char_length(contact) <= 254 and (
+      contact ~* '^[^@\s]+@[^@\s]+\.[a-z]{2,}$'
+      or (contact ~ '^\+?[0-9 ()-]+$' and char_length(regexp_replace(contact, '\D', '', 'g')) between 10 and 15)
+    )
+  ),
+  page       text check (page ~ '^/' and char_length(page) <= 200),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists feedback_created_idx on public.feedback (created_at desc);
+
+-- A flood guard: no new feedback while 200 messages are waiting.
+create or replace function public.feedback_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (select count(*) from public.feedback) >= 200 then
+    raise exception 'feedback_full: too many messages waiting';
+  end if;
+  new.created_at := now();
+  return new;
+end;
+$$;
+revoke all on function public.feedback_guard() from public;
+
+drop trigger if exists feedback_guard on public.feedback;
+create trigger feedback_guard
+  before insert on public.feedback
+  for each row execute function public.feedback_guard();
+
+alter table public.feedback enable row level security;
+
+drop policy if exists "Anyone can send feedback" on public.feedback;
+create policy "Anyone can send feedback" on public.feedback
+  for insert to anon, authenticated
+  with check (true);
+
+drop policy if exists "Admins read feedback" on public.feedback;
+create policy "Admins read feedback" on public.feedback
+  for select to authenticated
+  using ((select public.is_admin()));
+
+drop policy if exists "Admins delete feedback" on public.feedback;
+create policy "Admins delete feedback" on public.feedback
+  for delete to authenticated
+  using ((select public.is_admin()));
+
+revoke all on public.feedback from anon, authenticated;
+grant insert (rating, kind, message, contact, page) on public.feedback to anon, authenticated;
+grant select, delete on public.feedback to authenticated;
+
+-- ---------- "Was this job helpful?" votes ----------
+-- Anonymous: only the job and the answer are kept. Votes go with the job if it's deleted.
+create table if not exists public.job_votes (
+  id         uuid primary key default gen_random_uuid(),
+  job_id     uuid not null references public.jobs (id) on delete cascade,
+  helpful    boolean not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists job_votes_job_idx on public.job_votes (job_id);
+
+-- A flood guard: at most 2,000 votes per job.
+create or replace function public.job_votes_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (select count(*) from public.job_votes where job_id = new.job_id) >= 2000 then
+    raise exception 'votes_full: this job has enough votes';
+  end if;
+  new.created_at := now();
+  return new;
+end;
+$$;
+revoke all on function public.job_votes_guard() from public;
+
+drop trigger if exists job_votes_guard on public.job_votes;
+create trigger job_votes_guard
+  before insert on public.job_votes
+  for each row execute function public.job_votes_guard();
+
+alter table public.job_votes enable row level security;
+
+-- Only open jobs can be voted on: the check sees jobs through the public read policy.
+drop policy if exists "Anyone can vote on an open job" on public.job_votes;
+create policy "Anyone can vote on an open job" on public.job_votes
+  for insert to anon, authenticated
+  with check (exists (select 1 from public.jobs j where j.id = job_id));
+
+revoke all on public.job_votes from anon, authenticated;
+grant insert (job_id, helpful) on public.job_votes to anon, authenticated;
+
+-- Totals per job, for admins only (no one can read individual votes).
+create or replace function public.job_vote_counts()
+returns table (job_id uuid, up bigint, down bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select v.job_id, count(*) filter (where v.helpful), count(*) filter (where not v.helpful)
+  from public.job_votes v
+  where (select public.is_admin())
+  group by v.job_id;
+$$;
+revoke all on function public.job_vote_counts() from public;
+grant execute on function public.job_vote_counts() to authenticated;
 
 -- ---------- Make yourself the admin ----------
 -- 1. In Authentication > Sign In / Providers, turn off "Allow new users to sign up",

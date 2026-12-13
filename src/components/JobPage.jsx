@@ -8,6 +8,7 @@ import SafetyNote from './SafetyNote.jsx';
 import NotFound from './NotFound.jsx';
 import JobCard from './JobCard.jsx';
 import SaveButton from './SaveButton.jsx';
+import HelpfulVote from './HelpfulVote.jsx';
 import ReferPrompt from './ReferPrompt.jsx';
 import { markApplied, markPrompted, shouldPrompt } from '../lib/referral.js';
 import { useJob, useJobs } from '../lib/useJobs.js';
@@ -155,6 +156,8 @@ export default function JobPage({ id }) {
         </section>
         <SafetyNote />
       </aside>
+
+      <HelpfulVote jobId={job.id} />
 
       {similar.length > 0 && (
         <section className="similar">

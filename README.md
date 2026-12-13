@@ -70,6 +70,18 @@ form), optional details, and optionally their first name with a "Shared by" cred
   details are refused. If the link is already on the site, the visitor is shown that job instead.
 - If 100 shared jobs are waiting, new ones are refused until you review some.
 
+## Feedback
+
+- **Feedback page** (`/feedback`, linked in the footer): an optional 1–5 rating, a type
+  (idea, problem, praise, other) and a message. People may leave an **email or phone number only
+  if they'd like a reply**. It's visible only to the admin and deleted together with the message.
+- In `/admin` under **Feedback**: **Reply by email**, or **Call** / **WhatsApp** for phone numbers
+  (10-digit numbers are treated as Indian), and **Delete**.
+- **"Was this job helpful?"** on every job page: one anonymous 👍/👎 per job per device (remembered
+  in the browser). Only the job and the answer are stored, and only the admin sees the totals,
+  shown next to each job in `/admin`. Votes are removed with their job.
+- Flood guards: no new feedback while 200 messages are waiting; at most 2,000 votes per job.
+
 ## Success stories
 
 Anyone can send a story from `/stories`. Nothing appears until you approve it:

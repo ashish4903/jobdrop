@@ -114,3 +114,25 @@ export async function deleteSubmission(id) {
   const { error } = await supabase().from('submissions').delete().eq('id', id);
   fail(error);
 }
+
+// ---------- Feedback and helpful votes ----------
+const FEEDBACK_FIELDS = 'id,rating,kind,message,contact,page,created_at';
+
+export async function listFeedback() {
+  const { data, error } = await supabase().from('feedback').select(FEEDBACK_FIELDS).order('created_at', { ascending: false }).limit(200);
+  fail(error);
+  return data;
+}
+
+/** Deletes the message and any contact details with it. */
+export async function deleteFeedback(id) {
+  const { error } = await supabase().from('feedback').delete().eq('id', id);
+  fail(error);
+}
+
+/** { [jobId]: { up, down } } */
+export async function voteCounts() {
+  const { data, error } = await supabase().rpc('job_vote_counts');
+  fail(error);
+  return Object.fromEntries((data || []).map(r => [r.job_id, { up: Number(r.up), down: Number(r.down) }]));
+}

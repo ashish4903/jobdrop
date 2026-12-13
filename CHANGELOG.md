@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Feedback: a `/feedback` page (rating, type, message, and an optional email or phone for a reply, visible only to the admin) and a "Was this job helpful?" 👍/👎 on job pages. The admin sees feedback with reply links and per-job vote totals in `/admin`. Run `supabase/schema.sql` again to add the `feedback` and `job_votes` tables.
 - Share a job: anyone can send an opening from `/share` (a link, optional details, and an optional "Shared by <first name>" credit). Shared jobs are private until the admin publishes them from `/admin` > Shared with you, where "Add as job" fills in the job form. Links already on the site point to that job instead. Run `supabase/schema.sql` again to add the `submissions` table and the `shared_by` column.
 - Success stories: a `/stories` page and a home-page section where people who found work can share their story (first name or Anonymous, with a permission tick). Stories appear only after the admin approves them in `/admin`; email addresses, phone numbers and full names are refused by the form and the database. Run `supabase/schema.sql` again to add the `stories` table.
 - "Help a friend find work too": after someone taps Apply and comes back to the tab, a small prompt offers a ready-made WhatsApp message (or a link to copy) to share JobDrop. Shown at most once a week; only the date it was last shown is kept, in the visitor's browser.

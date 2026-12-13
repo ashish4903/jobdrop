@@ -12,6 +12,7 @@ describe('parseRoute', () => {
     expect(parseRoute('/saved').page).toBe('saved');
     expect(parseRoute('/stories').page).toBe('stories');
     expect(parseRoute('/share').page).toBe('share');
+    expect(parseRoute('/feedback').page).toBe('feedback');
   });
 
   it('reads a job id', () => {
