@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Company feeds can follow Workday careers sites (`<company>.wdN.myworkdayjobs.com/<site>`, e.g. BrowserStack and Postman), and Find job board now recognises them. Every role is listed and up to 20 in your places get their full description; requests go one at a time, and a site's bot check stops further requests. Run the "Which boards are allowed" lines of `supabase/schema.sql` again.
 - Find job board: in Company feeds, paste a company's own careers page (e.g. `acme.com/careers`) and JobDrop finds the Greenhouse, Lever, Ashby, SmartRecruiters or CareerPuck board behind it, or says which unsupported system (Workday, iCIMS, …) it uses. A new `/api/detect` function opens only public https pages, with redirect, time and size limits, and answers with the boards found, never the page. No database change.
 - Company feeds can follow CareerPuck job boards (`app.careerpuck.com/job-board/<company>`, e.g. Avalara), with the salary range at the top of the description. Run the "Which boards are allowed" lines of `supabase/schema.sql` again.
 - Company feeds in `/admin`: follow companies' public job boards (Greenhouse, Lever, Ashby, SmartRecruiters) with place keywords, review suggested roles and publish them through the usual job form (filled in from the board), skip the ones you won't post, and close posted jobs the company has taken down. Boards are read by a new `/api/feeds` function, cached for 30 minutes. Run `supabase/schema.sql` again to add the `sources` and `feed_skips` tables and the `jobs.feed_key` column.

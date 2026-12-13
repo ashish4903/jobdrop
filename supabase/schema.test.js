@@ -371,7 +371,7 @@ describe('company feeds', () => {
   });
 
   it('refuses unknown boards, bad slugs, bad places and duplicates', async () => {
-    for (const bad of [{ ats: 'workday', slug: 'x1' }, { slug: '../etc' }, { slug: 'a b' }, { slug: 'ok2', places: ['Pune'] }, { slug: 'ok3', company: ' ' }, { slug: 'acme' }]) {
+    for (const bad of [{ ats: 'taleo', slug: 'x1' }, { slug: '../etc' }, { slug: 'a b' }, { slug: 'ok2', places: ['Pune'] }, { slug: 'ok3', company: ' ' }, { slug: 'acme' }]) {
       await expect(as(ADMIN, () => addSource(bad))).rejects.toThrow();
     }
     await expect(as(ADMIN, () => db.query('insert into public.feed_skips (feed_key) values ($1)', ['https://evil.example']))).rejects.toThrow(/check/);
@@ -383,6 +383,14 @@ describe('company feeds', () => {
     await as(ADMIN, () => db.query('insert into public.feed_skips (feed_key) values ($1)', ['careerpuck:avalara:2026-1']));
     const row = await as(ADMIN, () => insert(job({ title: 'From CareerPuck', feed_key: 'careerpuck:avalara:2026-17309' })));
     expect(row.feed_key).toBe('careerpuck:avalara:2026-17309');
+  });
+
+  it('accepts Workday boards, skips and jobs', async () => {
+    const src = (await as(ADMIN, () => addSource({ ats: 'workday', slug: 'postman.wd108.careers', company: 'Postman', places: ['india'] }))).rows[0];
+    expect(src.ats).toBe('workday');
+    await as(ADMIN, () => db.query('insert into public.feed_skips (feed_key) values ($1)', ['workday:postman.wd108.careers:JR1']));
+    const row = await as(ADMIN, () => insert(job({ title: 'From Workday', feed_key: 'workday:postman.wd108.careers:JR1000017' })));
+    expect(row.feed_key).toBe('workday:postman.wd108.careers:JR1000017');
   });
 
   it('keeps one job per feed role', async () => {

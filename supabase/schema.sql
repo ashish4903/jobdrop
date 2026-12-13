@@ -411,7 +411,7 @@ revoke all on function public.job_vote_counts() from public;
 grant execute on function public.job_vote_counts() to authenticated;
 
 -- ---------- Company career feeds (admin only) ----------
--- Companies whose public job boards (Greenhouse, Lever, Ashby, SmartRecruiters, CareerPuck) the
+-- Companies whose public job boards (Greenhouse, Lever, Ashby, SmartRecruiters, CareerPuck, Workday) the
 -- admin follows. The site only suggests roles from them; the admin still reviews and publishes each one.
 create table if not exists public.sources (
   id uuid primary key default gen_random_uuid(),
@@ -437,13 +437,13 @@ alter table public.jobs add column if not exists feed_key text;
 -- Which boards are allowed. Named, and dropped first, so a new board only needs these lines re-run.
 alter table public.sources drop constraint if exists sources_ats_check;
 alter table public.sources add constraint sources_ats_check
-  check (ats in ('greenhouse', 'lever', 'ashby', 'smartrecruiters', 'careerpuck'));
+  check (ats in ('greenhouse', 'lever', 'ashby', 'smartrecruiters', 'careerpuck', 'workday'));
 alter table public.feed_skips drop constraint if exists feed_skips_feed_key_check;
 alter table public.feed_skips add constraint feed_skips_feed_key_check
-  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
+  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
 alter table public.jobs drop constraint if exists jobs_feed_key_check;
 alter table public.jobs add constraint jobs_feed_key_check
-  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
+  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
 create unique index if not exists jobs_feed_key_unique on public.jobs (feed_key);
 
 alter table public.sources enable row level security;

@@ -7,8 +7,9 @@ export const BOARDS = {
   ashby: 'Ashby',
   smartrecruiters: 'SmartRecruiters',
   careerpuck: 'CareerPuck',
+  workday: 'Workday',
 };
-export const BOARD_NAMES = 'Greenhouse, Lever, Ashby, SmartRecruiters or CareerPuck';
+export const BOARD_NAMES = 'Greenhouse, Lever, Ashby, SmartRecruiters, CareerPuck or Workday';
 export const SLUG = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/;
 
 // Host -> board, and the path segments that come before the company's name
@@ -28,11 +29,32 @@ const HOSTS = [
 // Path words that are never a company's name.
 const NOT_A_SLUG = new Set(['embed', 'api', 'v0', 'v1', 'static', 'assets', 'js', 'css']);
 
+// Workday: acme.wd5.myworkdayjobs.com/[en-US/]External[/job/...], or its data path /wday/cxs/acme/External.
+// The slug carries all three parts: "acme.wd5.External".
+const WORKDAY_HOST = /^([a-z0-9][a-z0-9-]{0,40})\.(wd\d{1,3})\.myworkdayjobs\.com$/;
+const WORKDAY_SITE = /^[A-Za-z0-9_-]{1,60}$/;
+const LOCALE = /^[a-z]{2}(-[a-z]{2})?$/i;
+const NOT_A_SITE = new Set(['job', 'jobs', 'wday', 'login', 'apply']);
+
+function workdayLink(u) {
+  const m = WORKDAY_HOST.exec(u.hostname.toLowerCase());
+  if (!m) return null;
+  const parts = u.pathname.split('/').filter(Boolean);
+  let site;
+  if (parts[0] === 'wday' && parts[1] === 'cxs') site = parts[3];
+  else site = LOCALE.test(parts[0] || '') ? parts[1] : parts[0];
+  const slug = `${m[1]}.${m[2]}.${site}`;
+  return site && WORKDAY_SITE.test(site) && !NOT_A_SITE.has(site.toLowerCase()) && SLUG.test(slug)
+    ? { ats: 'workday', slug }
+    : null;
+}
+
 /** A careers-page link (or "board/slug") -> { ats, slug }, or null if it isn't one of the supported boards. */
 export function parseBoardLink(input) {
   const raw = String(input || '').trim();
   try {
     const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if (u.hostname.toLowerCase().endsWith('.myworkdayjobs.com')) return workdayLink(u);
     const hit = HOSTS.find(([re]) => re.test(u.hostname.toLowerCase()));
     if (!hit) return null;
     const parts = u.pathname.split('/').filter(Boolean);
@@ -51,6 +73,10 @@ const CAREERS_PAGE = {
   ashby: slug => `https://jobs.ashbyhq.com/${slug}`,
   smartrecruiters: slug => `https://jobs.smartrecruiters.com/${slug}`,
   careerpuck: slug => `https://app.careerpuck.com/job-board/${slug}`,
+  workday: slug => {
+    const [tenant, wd, site] = slug.split('.');
+    return `https://${tenant}.${wd}.myworkdayjobs.com/${site}`;
+  },
 };
 
 /** { ats, slug } -> the board's public careers-page link. */
@@ -59,7 +85,7 @@ export function boardUrl({ ats, slug }) {
 }
 
 // Links to the supported boards inside a page, including JSON-escaped ones (https:\/\/…).
-const BOARD_LINK = /(?:https?:)?\/\/((?:[a-z0-9-]+\.)*(?:greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|careerpuck\.com))(\/[^\s"'<>\\)`]*)?/gi;
+const BOARD_LINK = /(?:https?:)?\/\/((?:[a-z0-9-]+\.)*(?:greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|careerpuck\.com|myworkdayjobs\.com))(\/[^\s"'<>\\)`]*)?/gi;
 
 /** The boards a careers page links to or embeds -> [{ ats, slug }], most-mentioned first. */
 export function findBoards(html) {

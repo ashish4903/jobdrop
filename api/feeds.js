@@ -21,7 +21,7 @@ export async function handler(request, { fetchImpl = fetch } = {}) {
     return json({ error: 'Use a known job board, a company name of letters, numbers and dashes, and simple place names.' }, 400, 'no-store');
   }
   try {
-    const { roles, complete } = await fetchFeed(ats, slug, { fetchImpl });
+    const { roles, complete } = await fetchFeed(ats, slug, { fetchImpl, places });
     const matching = roles
       .filter(r => inPlaces(r, places))
       .sort((a, b) => b.posted.localeCompare(a.posted))
