@@ -39,15 +39,27 @@ describe('/api/detect', () => {
     expect(fetchImpl.mock.calls.map(c => c[0])).toEqual(['https://acme-corp.com/careers', 'https://acme-corp.com/jobs']);
   });
 
-  it('names an unsupported hiring system', async () => {
+  it('finds a Workday board behind a careers page, and reads Workday links directly', async () => {
     const page = await call('https://acme-corp.com/careers', {
       fetchImpl: async () => html('<a href="https://acme.wd3.myworkdayjobs.com/en-US/External">See jobs</a>'),
       lookupImpl: PUBLIC,
     });
-    expect(await page.json()).toEqual({ boards: [], system: 'Workday' });
+    expect(await page.json()).toEqual({ boards: [{ ats: 'workday', slug: 'acme.wd3.External' }], system: '' });
     const fetchImpl = vi.fn();
     const link = await call('https://acme.wd3.myworkdayjobs.com/External', { fetchImpl, lookupImpl: PUBLIC });
-    expect(await link.json()).toEqual({ boards: [], system: 'Workday' });
+    expect(await link.json()).toEqual({ boards: [{ ats: 'workday', slug: 'acme.wd3.External' }], system: '' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('names an unsupported hiring system', async () => {
+    const page = await call('https://acme-corp.com/careers', {
+      fetchImpl: async () => html('<a href="https://careers-acme.icims.com/jobs">See jobs</a>'),
+      lookupImpl: PUBLIC,
+    });
+    expect(await page.json()).toEqual({ boards: [], system: 'iCIMS' });
+    const fetchImpl = vi.fn();
+    const link = await call('https://acme.taleo.net/careersection/2/jobsearch.ftl', { fetchImpl, lookupImpl: PUBLIC });
+    expect(await link.json()).toEqual({ boards: [], system: 'Taleo' });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

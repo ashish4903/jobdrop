@@ -1,9 +1,10 @@
 // Company career feeds: the public job-board APIs of Greenhouse, Lever, Ashby and SmartRecruiters,
-// and CareerPuck's public job-board data (what its own pages read; not documented for other apps).
-// Only these five fixed hosts are ever called, with a checked company slug, so /api/feeds can't be
-// pointed at any other server. Every role becomes the same small shape (see role() below).
+// and the public job data CareerPuck and Workday careers sites read (not documented for other apps).
+// Only these fixed hosts are ever called (for Workday, <tenant>.wdN.myworkdayjobs.com), with a checked
+// company slug, so /api/feeds can't be pointed at any other server. Every role becomes the same
+// small shape (see role() below).
 
-export const ATS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'careerpuck'];
+export const ATS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'careerpuck', 'workday'];
 export const SLUG = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/;
 const PLACE = /^[a-z][a-z -]{0,29}$/;
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -184,18 +185,38 @@ export function inPlaces(r, places) {
 }
 
 export class FeedError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = '') {
     super(message);
     this.status = status;
+    this.code = code; // 'blocked' when the site turned the request away with a bot check
   }
 }
 
-async function getJson(url, fetchImpl) {
-  const res = await fetchImpl(url, {
-    headers: { Accept: 'application/json', 'User-Agent': 'JobDrop job board' },
+export const RETRY_MS = { value: 1500 };
+const wait = ms => new Promise(done => setTimeout(done, ms));
+
+async function getJson(url, fetchImpl, body) {
+  const ask = () => fetchImpl(url, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'JobDrop job board',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(9000),
     redirect: 'error', // stay on the fixed host
   });
+  // A bot check (Cloudflare and the like) means the site doesn't want automated visits: stop, don't retry.
+  const blocked = r => Boolean(r.headers.get('cf-mitigated'));
+  let res = await ask();
+  if ((res.status === 429 || res.status === 503) && !blocked(res)) {
+    // Busy: wait once (as long as it asks, up to 5 s) and try again.
+    const asked = Number(res.headers.get('retry-after')) * 1000;
+    await wait(Math.min(asked > 0 ? asked : RETRY_MS.value, 5000));
+    res = await ask();
+  }
+  if (blocked(res)) throw new FeedError(502, 'The job board blocks automated visits.', 'blocked');
   if (res.status === 404) throw new FeedError(404, 'No job board found with that company name.');
   if (!res.ok) throw new FeedError(502, `The job board answered ${res.status}.`);
   try {
@@ -205,9 +226,117 @@ async function getJson(url, fetchImpl) {
   }
 }
 
+// ---------- Workday ----------
+// Workday careers sites (acme.wd5.myworkdayjobs.com/External) read their jobs from a public JSON
+// address on the same host, without a login. The slug carries the three parts: "acme.wd5.External".
+// Workday turns away bursts (429), so requests go one at a time with a short pause, within a time budget.
+const WD_SLUG = /^([a-z0-9][a-z0-9-]{0,40})\.(wd\d{1,3})\.([A-Za-z0-9_-]{1,60})$/i;
+const WD_PAGE = 20; // Workday refuses bigger pages
+const WD_PAGES = 25;
+export const WD_PAUSE_MS = { value: 250 };
+
+/** "acme.wd5.External" -> { tenant, wd, site }, or null. */
+export function workdayParts(slug) {
+  const m = WD_SLUG.exec(String(slug || ''));
+  return m ? { tenant: m[1].toLowerCase(), wd: m[2].toLowerCase(), site: m[3] } : null;
+}
+
+const wdHost = p => `https://${p.tenant}.${p.wd}.myworkdayjobs.com`;
+const wdApi = p => `${wdHost(p)}/wday/cxs/${enc(p.tenant)}/${enc(p.site)}`;
+
+/** "Posted 3 Days Ago" / "Posted Today" / "Posted 30+ Days Ago" -> YYYY-MM-DD, or ''. */
+export function workdayPosted(value, now = new Date()) {
+  const t = String(value || '').toLowerCase();
+  const m = /(\d+)\+?\s*days?/.exec(t);
+  const days = /today/.test(t) ? 0 : /yesterday/.test(t) ? 1 : m ? Number(m[1]) : null;
+  return days === null ? '' : day(now.getTime() - days * 86400000);
+}
+
+// The requisition id at the end of the job's path (".../Data-Analyst_JR1234"), so the key survives title edits.
+const workdayId = (path, reqId) => {
+  const tail = String(path || '').split('/').pop() || '';
+  const req = /_([A-Za-z0-9-]{1,40})$/.exec(tail)?.[1] || String(reqId || '').replace(/[^A-Za-z0-9_-]/g, '-');
+  return req || tail.slice(-80).replace(/[^A-Za-z0-9_-]/g, '-');
+};
+
+/** One Workday listing (and its details, when loaded) -> a role, in the shared shape. */
+export function workdayRole(slug, item, info = null, now = new Date()) {
+  const p = workdayParts(slug);
+  if (!p || typeof item?.externalPath !== 'string' || !item.externalPath.startsWith('/')) return null;
+  const location = info ? [info.location, ...list(info.additionalLocations)].filter(Boolean).join(' · ') : item.locationsText;
+  const url = `${wdHost(p)}/${enc(p.site)}${item.externalPath.split('/').map(enc).join('/')}`;
+  return role('workday', slug, {
+    id: workdayId(item.externalPath, info?.jobReqId),
+    title: info?.title || item.title,
+    location,
+    extra: [info?.country?.descriptor, info?.jobRequisitionLocation?.descriptor, info?.jobRequisitionLocation?.country?.descriptor],
+    remote: /remote/i.test(`${location || ''} ${item.remoteType || ''}`),
+    type: info?.timeType,
+    url,
+    apply_url: `${url}/apply`,
+    posted: day(info?.startDate) || workdayPosted(item.postedOn, now),
+    description: info ? htmlToText(info.jobDescription) : '',
+  });
+}
+
+/**
+ * details: how many roles in the places get their full description (each is one more request).
+ * budgetMs: stop asking for more pages or details after this long; complete is then false only if
+ * listing pages were missed.
+ */
+async function fetchWorkday(slug, { fetchImpl, places, now, details = 20, budgetMs = 25000 }) {
+  const p = workdayParts(slug);
+  if (!p) throw new FeedError(400, 'Unknown job board or company name.');
+  const started = Date.now();
+  const inTime = () => Date.now() - started < budgetMs;
+  const pause = () => (WD_PAUSE_MS.value ? wait(WD_PAUSE_MS.value) : null);
+  const page = offset => getJson(`${wdApi(p)}/jobs`, fetchImpl, { appliedFacets: {}, limit: WD_PAGE, offset, searchText: '' });
+
+  const first = await page(0);
+  const total = Number(first?.total) || 0;
+  const items = [...list(first?.jobPostings)];
+  const pages = Math.min(Math.ceil(total / WD_PAGE), WD_PAGES);
+  let complete = total <= WD_PAGE * WD_PAGES;
+  for (let n = 1; n < pages; n += 1) {
+    if (!inTime()) { complete = false; break; }
+    await pause();
+    try {
+      items.push(...list((await page(n * WD_PAGE))?.jobPostings));
+    } catch {
+      complete = false;
+      break;
+    }
+  }
+
+  const listed = items.map(item => ({ item, quick: workdayRole(slug, item, null, now) })).filter(r => r.quick);
+  // Full details only for roles that may be in the places ("2 Locations" might be).
+  const wanted = listed
+    .filter(({ item, quick }) => /^\d+ locations?$/i.test(text(item.locationsText)) || inPlaces(quick, places))
+    .slice(0, details);
+  const info = new Map();
+  for (const { item } of wanted) {
+    if (!inTime()) break;
+    await pause();
+    try {
+      const d = await getJson(`${wdApi(p)}${item.externalPath}`, fetchImpl);
+      if (d?.jobPostingInfo) info.set(item.externalPath, d.jobPostingInfo);
+    } catch (e) {
+      // The role is still listed, without its description. A bot check: ask for no more.
+      if (e?.code === 'blocked') break;
+    }
+  }
+
+  const seen = new Set();
+  const roles = listed
+    .map(({ item, quick }) => (info.has(item.externalPath) && workdayRole(slug, item, info.get(item.externalPath), now)) || quick)
+    .filter(r => !seen.has(r.key) && seen.add(r.key));
+  return { roles, complete };
+}
+
 /** -> { roles, complete } for one company. complete is false if not every role could be fetched. */
-export async function fetchFeed(ats, slug, { fetchImpl = fetch } = {}) {
+export async function fetchFeed(ats, slug, { fetchImpl = fetch, places = [], now = new Date(), details, budgetMs } = {}) {
   if (!ATS.includes(ats) || !SLUG.test(slug)) throw new FeedError(400, 'Unknown job board or company name.');
+  if (ats === 'workday') return fetchWorkday(slug, { fetchImpl, places, now, details, budgetMs });
   if (ats !== 'smartrecruiters') {
     return { roles: normalise(ats, slug, await getJson(URLS[ats](slug), fetchImpl)), complete: true };
   }

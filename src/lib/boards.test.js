@@ -18,14 +18,39 @@ describe('API and embed links', () => {
   });
 });
 
+describe('Workday links', () => {
+  it('reads the tenant, data centre and site from each link form', () => {
+    const want = { ats: 'workday', slug: 'acme.wd5.External' };
+    expect(parseBoardLink('https://acme.wd5.myworkdayjobs.com/External')).toEqual(want);
+    expect(parseBoardLink('https://acme.wd5.myworkdayjobs.com/en-US/External')).toEqual(want);
+    expect(parseBoardLink('acme.wd5.myworkdayjobs.com/External/job/Pune-India/Data-Analyst_JR1234')).toEqual(want);
+    expect(parseBoardLink('https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/External/jobs')).toEqual(want);
+    expect(parseBoardLink('https://postman.wd108.myworkdayjobs.com/careers')).toEqual({ ats: 'workday', slug: 'postman.wd108.careers' });
+  });
+
+  it('refuses Workday links without a careers site', () => {
+    for (const bad of [
+      'https://acme.wd5.myworkdayjobs.com/', 'https://acme.wd5.myworkdayjobs.com/en-US', 'https://acme.wd5.myworkdayjobs.com/job/x',
+      'https://www.myworkdayjobs.com/External', 'https://acme.myworkdayjobs.com/External', 'https://acme.wd5.myworkdayjobs.com.evil.example/External',
+    ]) {
+      expect(parseBoardLink(bad), bad).toBeNull();
+    }
+  });
+
+  it('finds a Workday board on a careers page', () => {
+    expect(findBoards('<a href="https://acme.wd3.myworkdayjobs.com/External">See all jobs</a>')).toEqual([{ ats: 'workday', slug: 'acme.wd3.External' }]);
+  });
+});
+
 describe('boardUrl', () => {
   it('gives a careers-page link that reads back to the same board', () => {
     for (const ats of Object.keys(BOARDS)) {
-      const link = boardUrl({ ats, slug: 'Acme-1' });
+      const slug = ats === 'workday' ? 'acme-1.wd5.External_IN' : 'Acme-1';
+      const link = boardUrl({ ats, slug });
       expect(link).toMatch(/^https:\/\//);
-      expect(parseBoardLink(link)).toEqual({ ats, slug: 'Acme-1' });
+      expect(parseBoardLink(link)).toEqual({ ats, slug });
     }
-    expect(boardUrl({ ats: 'workday', slug: 'acme' })).toBe('');
+    expect(boardUrl({ ats: 'taleo', slug: 'acme' })).toBe('');
   });
 });
 

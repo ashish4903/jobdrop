@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { CACHE, MAX_ROLES, handler } from './feeds.js';
-import { cleanPlaces, fetchFeed, htmlToText, inPlaces, normalise } from './_lib/feeds.js';
+import { RETRY_MS, cleanPlaces, fetchFeed, htmlToText, inPlaces, normalise } from './_lib/feeds.js';
+
+RETRY_MS.value = 0;
 
 // Small samples in the shape each job board's public API answers with.
 const GREENHOUSE = {

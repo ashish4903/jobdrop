@@ -103,14 +103,15 @@ those boards and suggest new roles for you to review. Nothing is posted automati
 | Ashby | `jobs.ashbyhq.com/<company>` |
 | SmartRecruiters | `jobs.smartrecruiters.com/<company>` |
 | CareerPuck | `app.careerpuck.com/job-board/<company>` |
+| Workday | `<company>.wd5.myworkdayjobs.com/<site>` (any `wdN` number) |
 
 You don't need to find the board yourself: paste the company's own careers page (for example
 `acme.com/careers`) and press **Find job board**. `/api/detect` opens that page once and looks for
 links to these boards in it (pattern matching only, no AI). It names the hiring system when the page
-uses one JobDrop can't read, such as Workday, iCIMS, SuccessFactors or Darwinbox. Some careers
+uses one JobDrop can't read, such as iCIMS, SuccessFactors, Taleo or Darwinbox. Some careers
 pages build their job list in the browser or block automated visits; for those, open any job and
-check the address, or add the jobs by hand. LinkedIn, Naukri and Workday can't be followed: they
-have no public feed.
+check the address, or add the jobs by hand. LinkedIn and Naukri can't be followed: they have no
+public feed.
 
 `/api/detect` only opens public `https` pages: no IP addresses or local names, nothing that
 resolves to a private address, at most 3 redirects (each checked again), 8 seconds and 2 MB. It
@@ -119,6 +120,14 @@ answers with the boards found, never the page itself, and is cached for a day.
 CareerPuck's job list is public (its own pages read it, without a login, and its robots.txt allows
 everything) but isn't documented for other apps, so it could change. If it does, the company shows
 "Couldn't load" and nothing else is affected.
+
+Workday careers sites read their jobs from a public JSON address on the same host
+(`/wday/cxs/<company>/<site>/jobs`), also without a login and also not documented for other apps.
+JobDrop lists every role (20 per request, up to 500), then loads the full description of up to 20
+roles in your places. Workday turns away bursts, so requests go one at a time with a short pause,
+within 25 seconds. Some companies put their Workday site behind a bot check (Cloudflare); JobDrop
+then stops asking straight away and keeps the roles it listed, with title, location, date and link
+but no description, as with SmartRecruiters.
 
 **In `/admin` > Company feeds:**
 
@@ -137,7 +146,7 @@ everything) but isn't documented for other apps, so it could change. If it does,
 
 **Pause** stops checking a company; **Remove** stops following it (jobs you posted stay).
 
-`/api/feeds` calls only those five fixed API hosts, with a checked company name, and sends back at
+`/api/feeds` calls only those fixed API hosts (for Workday, `<company>.wdN.myworkdayjobs.com`), with a checked company name, and sends back at
 most 150 roles. The `sources` and `feed_skips` tables can only be read or changed by the admin.
 
 ## Feedback
