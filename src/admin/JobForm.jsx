@@ -6,6 +6,7 @@ import { clearJobsCache } from '../lib/useJobs.js';
 import { CATEGORIES, EXPERIENCE, JOB_TYPES, WORK_MODES, today } from '../lib/jobs.js';
 import { EMPTY_FORM, checkForm, formFromJob, mergeParsed } from '../lib/jobForm.js';
 import { parsePost } from '../lib/parsePost.js';
+import { clearShared, peekShared } from '../lib/shareTarget.js';
 import {
   createJob, deleteJob, deleteSubmission, findDuplicates, getJob, getSubmission, removePoster, updateJob, uploadPoster,
 } from './adminApi.js';
@@ -32,15 +33,30 @@ function Choice({ label, name, value, options, onChange }) {
   );
 }
 
-export default function JobForm({ id, from }) {
+// Fills a new form from a post's text: what "Fill the form" does, used for shared posts.
+function prefill(text, link) {
+  const parsed = parsePost(text);
+  const next = mergeParsed(EMPTY_FORM, parsed);
+  if (link && !next.apply_url && !next.source_url) next.source_url = link;
+  return { next, filled: { count: Object.keys(next).filter(k => next[k] !== EMPTY_FORM[k]).length, phones: parsed.phones || [] } };
+}
+
+export default function JobForm({ id, from, fromApp = false }) {
   const editing = Boolean(id);
-  const [form, setForm] = useState(EMPTY_FORM);
+  // Shared from another app on this phone (see ShareJob): read once, cleared after publishing.
+  const [appPost] = useState(() => {
+    const post = !editing && !from && fromApp ? peekShared() : null;
+    if (!post) return null;
+    const text = [post.note, post.url].filter(Boolean).join('\n');
+    return { text, url: post.url, ...prefill(text, post.url) };
+  });
+  const [form, setForm] = useState(appPost ? appPost.next : EMPTY_FORM);
   const [original, setOriginal] = useState(null);
   const [loading, setLoading] = useState(editing || Boolean(from));
   const [shared, setShared] = useState(null); // the visitor's shared job this form started from
   const [sharedError, setSharedError] = useState('');
-  const [paste, setPaste] = useState('');
-  const [filled, setFilled] = useState(null);
+  const [paste, setPaste] = useState(appPost ? appPost.text : '');
+  const [filled, setFilled] = useState(appPost ? appPost.filled : null);
   const [errors, setErrors] = useState({});
   const [poster, setPoster] = useState(null); // { blob, preview } for a new image
   const [posterError, setPosterError] = useState('');
@@ -70,13 +86,11 @@ export default function JobForm({ id, from }) {
         if (!sub) { setSharedError('This shared job was already handled or dismissed.'); return; }
         setShared(sub);
         const text = [sub.note, sub.url].filter(Boolean).join('\n');
-        const parsed = parsePost(text);
-        const next = mergeParsed(EMPTY_FORM, parsed);
-        if (!next.apply_url && !next.source_url) next.source_url = sub.url;
+        const { next, filled: found } = prefill(text, sub.url);
         if (sub.credit && sub.first_name) next.shared_by = sub.first_name;
         setForm(next);
         setPaste(text);
-        setFilled({ count: Object.keys(next).filter(k => next[k] !== EMPTY_FORM[k]).length, phones: parsed.phones || [] });
+        setFilled(found);
       })
       .catch(e => setSharedError(e.message))
       .finally(() => setLoading(false));
@@ -151,6 +165,7 @@ export default function JobForm({ id, from }) {
       // The old poster is removed only after the job no longer points to it.
       // The shared job is done once it's published.
       if (shared) await deleteSubmission(shared.id).catch(() => {});
+      if (appPost) clearShared();
       if (original?.poster_path && original.poster_path !== saved.poster_path) {
         await removePoster(original.poster_path).catch(() => {});
       }
@@ -200,6 +215,14 @@ export default function JobForm({ id, from }) {
         </p>
       )}
       {sharedError && <p className="form-error" role="alert">{sharedError}</p>}
+      {appPost && (
+        <p className="note" role="status">
+          Shared from another app.{' '}
+          {appPost.url
+            ? <><a href={appPost.url} target="_blank" rel="noopener noreferrer nofollow">Open the post</a>, copy its text into the box below if the form needs more, and check it's still open before publishing.</>
+            : 'Check the details against the post before publishing.'}
+        </p>
+      )}
 
       {!editing && (
         <div className="card paste">

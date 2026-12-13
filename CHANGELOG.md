@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Share from the LinkedIn app: JobDrop can be installed as an app on Android (manifest, icons and a service worker that caches nothing) and then appears in the share menu. On the admin's phone a shared post opens the Add a job form already filled in; on anyone else's phone it fills the public Share a job form. `/admin` has an Install JobDrop app button and the steps.
 - Usage & clean-up panel in `/admin`: database and poster storage against the free limits, counts of everything stored, and one tap to delete jobs that ended more than 60 days ago (with their posters). Run `supabase/schema.sql` again to add `admin_usage()`.
 - Feedback: a `/feedback` page (rating, type, message, and an optional email or phone for a reply, visible only to the admin) and a "Was this job helpful?" 👍/👎 on job pages. The admin sees feedback with reply links and per-job vote totals in `/admin`. Run `supabase/schema.sql` again to add the `feedback` and `job_votes` tables.
 - Share a job: anyone can send an opening from `/share` (a link, optional details, and an optional "Shared by <first name>" credit). Shared jobs are private until the admin publishes them from `/admin` > Shared with you, where "Add as job" fills in the job form. Links already on the site point to that job instead. Run `supabase/schema.sql` again to add the `submissions` table and the `shared_by` column.
