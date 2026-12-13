@@ -7,6 +7,7 @@ import { CATEGORIES, EXPERIENCE, JOB_TYPES, WORK_MODES, today } from '../lib/job
 import { EMPTY_FORM, checkForm, formFromJob, mergeParsed } from '../lib/jobForm.js';
 import { parsePost } from '../lib/parsePost.js';
 import { clearShared, peekShared } from '../lib/shareTarget.js';
+import { BOARDS, clearRole, formFromRole, peekRole } from '../lib/feeds.js';
 import {
   createJob, deleteJob, deleteSubmission, findDuplicates, getJob, getSubmission, removePoster, updateJob, uploadPoster,
 } from './adminApi.js';
@@ -41,8 +42,10 @@ function prefill(text, link) {
   return { next, filled: { count: Object.keys(next).filter(k => next[k] !== EMPTY_FORM[k]).length, phones: parsed.phones || [] } };
 }
 
-export default function JobForm({ id, from, fromApp = false }) {
+export default function JobForm({ id, from, fromApp = false, feedKey }) {
   const editing = Boolean(id);
+  // A role picked under Company feeds (see AdminFeeds): read once, cleared after publishing.
+  const [feedRole] = useState(() => (!editing && !from && feedKey ? peekRole(feedKey) : null));
   // Shared from another app on this phone (see ShareJob): read once, cleared after publishing.
   const [appPost] = useState(() => {
     const post = !editing && !from && fromApp ? peekShared() : null;
@@ -50,7 +53,7 @@ export default function JobForm({ id, from, fromApp = false }) {
     const text = [post.note, post.url].filter(Boolean).join('\n');
     return { text, url: post.url, ...prefill(text, post.url) };
   });
-  const [form, setForm] = useState(appPost ? appPost.next : EMPTY_FORM);
+  const [form, setForm] = useState(() => (appPost ? appPost.next : feedRole ? formFromRole(feedRole) : EMPTY_FORM));
   const [original, setOriginal] = useState(null);
   const [loading, setLoading] = useState(editing || Boolean(from));
   const [shared, setShared] = useState(null); // the visitor's shared job this form started from
@@ -161,11 +164,13 @@ export default function JobForm({ id, from, fromApp = false }) {
         }
       }
       if (poster) row.poster_path = uploaded = await uploadPoster(poster.blob);
+      if (feedRole && !editing) row.feed_key = feedRole.key;
       const saved = editing ? await updateJob(id, row) : await createJob(row);
       // The old poster is removed only after the job no longer points to it.
       // The shared job is done once it's published.
       if (shared) await deleteSubmission(shared.id).catch(() => {});
       if (appPost) clearShared();
+      if (feedRole) clearRole();
       if (original?.poster_path && original.poster_path !== saved.poster_path) {
         await removePoster(original.poster_path).catch(() => {});
       }
@@ -174,7 +179,7 @@ export default function JobForm({ id, from, fromApp = false }) {
     } catch (err) {
       // Don't leave an unused image behind if saving the job failed.
       if (uploaded) removePoster(uploaded).catch(() => {});
-      setFailure(err.message);
+      setFailure(/jobs_feed_key/.test(err.message) ? 'This role from the company feed is already on JobDrop.' : err.message);
       setSaving(false);
     }
   };
@@ -222,6 +227,16 @@ export default function JobForm({ id, from, fromApp = false }) {
             ? <><a href={appPost.url} target="_blank" rel="noopener noreferrer nofollow">Open the post</a>, copy its text into the box below if the form needs more, and check it's still open before publishing.</>
             : 'Check the details against the post before publishing.'}
         </p>
+      )}
+      {feedRole && (
+        <p className="note" role="status">
+          From {feedRole.company || 'the company'}'s job board ({BOARDS[feedRole.key.split(':')[0]]}).{' '}
+          <a href={feedRole.url} target="_blank" rel="noopener noreferrer nofollow">Open the posting</a> to check the details,
+          and add the LinkedIn post link if the company shared one.
+        </p>
+      )}
+      {feedKey && !feedRole && !editing && (
+        <p className="form-error" role="alert">This role isn't loaded any more. Go back to Company feeds and pick it again.</p>
       )}
 
       {!editing && (

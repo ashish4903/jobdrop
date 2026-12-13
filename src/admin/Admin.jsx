@@ -9,6 +9,7 @@ import Login from './Login.jsx';
 import AdminJobs from './AdminJobs.jsx';
 import AdminStories from './AdminStories.jsx';
 import AdminSubmissions from './AdminSubmissions.jsx';
+import AdminFeeds from './AdminFeeds.jsx';
 import AdminFeedback from './AdminFeedback.jsx';
 import AdminUsage from './AdminUsage.jsx';
 import InstallApp from './InstallApp.jsx';
@@ -16,6 +17,7 @@ import JobForm from './JobForm.jsx';
 import Published from './Published.jsx';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FEED_KEY = /^(greenhouse|lever|ashby|smartrecruiters):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$/;
 
 function useNoIndex() {
   useEffect(() => {
@@ -87,10 +89,20 @@ export default function Admin({ query }) {
   const done = query.get('done');
   let page;
   const from = query.get('from');
-  if (query.has('new')) page = <JobForm key={`new-${from || ''}`} from={from && UUID.test(from) ? from.toLowerCase() : undefined} fromApp={query.has('shared')} />;
+  const feed = query.get('feed');
+  if (query.has('new')) {
+    page = (
+      <JobForm
+        key={`new-${from || ''}-${feed || ''}`}
+        from={from && UUID.test(from) ? from.toLowerCase() : undefined}
+        fromApp={query.has('shared')}
+        feedKey={feed && FEED_KEY.test(feed) ? feed : undefined}
+      />
+    );
+  }
   else if (edit && UUID.test(edit)) page = <JobForm key={edit} id={edit.toLowerCase()} />;
   else if (done && UUID.test(done)) page = <Published id={done.toLowerCase()} />;
-  else page = <><AdminJobs /><AdminSubmissions /><AdminFeedback /><AdminStories /><AdminUsage /><InstallApp /></>;
+  else page = <><AdminJobs /><AdminSubmissions /><AdminFeeds /><AdminFeedback /><AdminStories /><AdminUsage /><InstallApp /></>;
 
   return <>{bar}{page}</>;
 }
