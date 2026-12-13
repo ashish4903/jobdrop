@@ -89,6 +89,42 @@ form), optional details, and optionally their first name with a "Shared by" cred
   details are refused. If the link is already on the site, the visitor is shown that job instead.
 - If 100 shared jobs are waiting, new ones are refused until you review some.
 
+## Company feeds
+
+Many companies list their openings on a hosted job board with a public API. JobDrop can follow
+those boards and suggest new roles for you to review. Nothing is posted automatically.
+
+**Supported boards** (the careers-page link tells you which one a company uses):
+
+| Board | Careers-page link looks like |
+| --- | --- |
+| Greenhouse | `boards.greenhouse.io/<company>` or `job-boards.greenhouse.io/<company>` |
+| Lever | `jobs.lever.co/<company>` |
+| Ashby | `jobs.ashbyhq.com/<company>` |
+| SmartRecruiters | `jobs.smartrecruiters.com/<company>` |
+
+Open a company's Careers page and click any job. If the address is on one of these sites, the
+company can be followed. LinkedIn, Naukri and Workday can't be followed: they have no public feed.
+
+**In `/admin` > Company feeds:**
+
+1. **Follow a company:** paste its careers-page link, add place keywords (for example
+   `india, pune, remote`) and press **Test** to see how many roles match. Then **Add company**.
+2. **Suggested:** each time you open Admin, every followed board is checked (through `/api/feeds`,
+   cached for 30 minutes). Roles in your places that you haven't posted or skipped are listed.
+   - **Review & publish** opens the job form filled in from the board: title, company, location,
+     apply link and description, plus a guess at the type, work mode, level and field. Check it
+     and publish.
+   - **Skip** hides a role for good.
+3. **No longer listed by the company:** an open job you published from a feed whose role has
+   gone from the company's board. It's usually filled. **Close** hides it. Only boards that
+   loaded fully are compared, so a board that's down never suggests closing anything.
+
+**Pause** stops checking a company; **Remove** stops following it (jobs you posted stay).
+
+`/api/feeds` calls only those four fixed API hosts, with a checked company name, and sends back at
+most 150 roles. The `sources` and `feed_skips` tables can only be read or changed by the admin.
+
 ## Feedback
 
 - **Feedback page** (`/feedback`, linked in the footer): an optional 1–5 rating, a type

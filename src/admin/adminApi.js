@@ -143,3 +143,54 @@ export async function usage() {
   fail(error);
   return data;
 }
+
+// ---------- Company career feeds ----------
+const SOURCE_FIELDS = 'id,ats,slug,company,places,active,created_at';
+
+export async function listSources() {
+  const { data, error } = await supabase().from('sources').select(SOURCE_FIELDS).order('company').limit(100);
+  fail(error);
+  return data;
+}
+
+export async function addSource(row) {
+  const { data, error } = await supabase().from('sources').insert(row).select(SOURCE_FIELDS).single();
+  if (error?.code === '23505') throw new Error('That company is already in your list.');
+  fail(error);
+  return data;
+}
+
+export async function setSourceActive(id, active) {
+  const { data, error } = await supabase().from('sources').update({ active }).eq('id', id).select(SOURCE_FIELDS).single();
+  fail(error);
+  return data;
+}
+
+export async function removeSource(id) {
+  const { error } = await supabase().from('sources').delete().eq('id', id);
+  fail(error);
+}
+
+export async function listSkips() {
+  const { data, error } = await supabase().from('feed_skips').select('feed_key').limit(5000);
+  fail(error);
+  return data.map(r => r.feed_key);
+}
+
+export async function skipRole(feedKey) {
+  const { error } = await supabase().from('feed_skips').insert({ feed_key: feedKey });
+  if (error && error.code !== '23505') fail(error); // already skipped is fine
+}
+
+/** Every job published from a feed (any status), to hide posted roles and spot removed ones. */
+export async function listFeedJobs() {
+  const { data, error } = await supabase().from('jobs').select('id,title,company,status,expires_on,feed_key')
+    .not('feed_key', 'is', null).limit(5000);
+  fail(error);
+  return data;
+}
+
+export async function closeJob(id) {
+  const { error } = await supabase().from('jobs').update({ status: 'closed' }).eq('id', id);
+  fail(error);
+}

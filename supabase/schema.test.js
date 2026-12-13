@@ -347,3 +347,42 @@ describe('admin usage', () => {
     await expect(as(null, usage)).rejects.toThrow(/permission denied/);
   });
 });
+
+describe('company feeds', () => {
+  const addSource = (row = {}) => db.query(
+    'insert into public.sources (ats, slug, company, places) values ($1, $2, $3, $4) returning *',
+    [row.ats ?? 'greenhouse', row.slug ?? 'acme', row.company ?? 'Acme', row.places ?? ['india', 'remote']],
+  );
+  const KEY = 'greenhouse:acme:12345';
+
+  it('lets only the admin keep sources and skips', async () => {
+    const src = (await as(ADMIN, () => addSource())).rows[0];
+    expect(src.active).toBe(true);
+    await as(ADMIN, () => db.query('insert into public.feed_skips (feed_key) values ($1)', [KEY]));
+    expect((await as(ADMIN, () => db.query('select * from public.feed_skips'))).rows.map(r => r.feed_key)).toContain(KEY);
+    for (const table of ['sources', 'feed_skips']) {
+      await expect(as(null, () => db.query(`select * from public.${table}`))).rejects.toThrow(/permission denied/);
+      expect((await as(OTHER, () => db.query(`select * from public.${table}`))).rows).toHaveLength(0);
+    }
+    await expect(as(OTHER, () => addSource({ slug: 'other' }))).rejects.toThrow(/row-level security/);
+    await expect(as(null, () => addSource({ slug: 'visitor' }))).rejects.toThrow(/permission denied/);
+    await as(OTHER, () => db.query('delete from public.sources'));
+    expect((await as(ADMIN, () => db.query('select count(*)::int as n from public.sources'))).rows[0].n).toBe(1);
+  });
+
+  it('refuses unknown boards, bad slugs, bad places and duplicates', async () => {
+    for (const bad of [{ ats: 'workday', slug: 'x1' }, { slug: '../etc' }, { slug: 'a b' }, { slug: 'ok2', places: ['Pune'] }, { slug: 'ok3', company: ' ' }, { slug: 'acme' }]) {
+      await expect(as(ADMIN, () => addSource(bad))).rejects.toThrow();
+    }
+    await expect(as(ADMIN, () => db.query('insert into public.feed_skips (feed_key) values ($1)', ['https://evil.example']))).rejects.toThrow(/check/);
+  });
+
+  it('keeps one job per feed role', async () => {
+    const first = await as(ADMIN, () => insert(job({ title: 'From a feed', feed_key: 'lever:acme:ad208490-4052-4f91-a57e-433f2d1e484b' })));
+    expect(first.feed_key).toMatch(/^lever:/);
+    await expect(as(ADMIN, () => insert(job({ title: 'Twice', feed_key: first.feed_key })))).rejects.toThrow(/unique|duplicate/);
+    await expect(as(ADMIN, () => insert(job({ title: 'Bad key', feed_key: 'nope' })))).rejects.toThrow(/check/);
+    await as(ADMIN, () => insert(job({ title: 'Hand-posted 1' })));
+    await as(ADMIN, () => insert(job({ title: 'Hand-posted 2' })));
+  });
+});

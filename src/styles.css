@@ -863,3 +863,13 @@ h1, h2, h3 { color: var(--heading); }
 .install-steps li::marker { color: var(--accent); font-weight: 700; }
 .usage-counts li { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: .85rem; }
 .usage-counts strong { font-family: var(--display); }
+
+/* Company feeds (admin) */
+.admin-feeds .feed-sub { margin: 18px 0 8px; }
+.feed-add { display: grid; gap: 12px; padding: 16px; margin-top: 10px; }
+.feed-add .note, .feed-add .form-error { margin: 0; }
+.feed-gone { display: grid; gap: 10px; padding: 16px; margin-bottom: 12px; border-left: 4px solid var(--hot); }
+.feed-gone p { margin: 0; }
+.feed-gone-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.source-row.paused { opacity: .65; }
+.feed-row .admin-title, .source-row .admin-title { overflow-wrap: anywhere; }
