@@ -486,7 +486,7 @@ set search_path = ''
 as $$
   select exists (select 1 from public.bots where user_id = (select auth.uid()));
 $$;
-revoke all on function public.is_bot() from public;
+revoke all on function public.is_bot() from public, anon;
 grant execute on function public.is_bot() to authenticated;
 
 -- What the last automatic run found for each company, and whether its new roles publish themselves.
@@ -569,7 +569,7 @@ begin
   end if;
 end;
 $$;
-revoke all on function public.bot_check() from public;
+revoke all on function public.bot_check() from public, anon;
 
 -- The companies to check.
 create or replace function public.bot_sources()
@@ -722,11 +722,11 @@ begin
 end;
 $$;
 
-revoke all on function public.bot_sources() from public;
-revoke all on function public.bot_save(uuid, jsonb, text[], boolean, text) from public;
-revoke all on function public.bot_to_publish() from public;
-revoke all on function public.bot_publish(text, jsonb) from public;
-revoke all on function public.bot_close_gone() from public;
+revoke all on function public.bot_sources() from public, anon;
+revoke all on function public.bot_save(uuid, jsonb, text[], boolean, text) from public, anon;
+revoke all on function public.bot_to_publish() from public, anon;
+revoke all on function public.bot_publish(text, jsonb) from public, anon;
+revoke all on function public.bot_close_gone() from public, anon;
 grant execute on function public.bot_sources() to authenticated;
 grant execute on function public.bot_save(uuid, jsonb, text[], boolean, text) to authenticated;
 grant execute on function public.bot_to_publish() to authenticated;
