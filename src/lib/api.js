@@ -75,3 +75,13 @@ export function findOpenJobByLink(url, opts = {}) {
   });
   return request(`jobs?${q}`, opts).then(rows => rows[0] ?? null);
 }
+
+/** Sends feedback. Only these five fields are accepted by the database. */
+export function submitFeedback({ rating, kind, message, contact, page }, opts = {}) {
+  return request('feedback', { ...opts, method: 'POST', body: { rating, kind, message, contact, page }, name: 'feedback' });
+}
+
+/** "Was this job helpful?": anonymous, only the job and the answer are sent. */
+export function sendVote(job_id, helpful, opts = {}) {
+  return request('job_votes', { ...opts, method: 'POST', body: { job_id, helpful: helpful === true }, name: 'vote' });
+}

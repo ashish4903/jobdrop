@@ -254,3 +254,80 @@ describe('shared jobs', () => {
     await expect(as(ADMIN, () => insert(job({ shared_by: 'Priya Sharma' })))).rejects.toThrow(/check constraint/);
   });
 });
+
+describe('feedback', () => {
+  const send = row => {
+    const full = { message: 'Love the site, please add Nagpur jobs!', ...row };
+    const keys = Object.keys(full);
+    return db.query(
+      `insert into public.feedback (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')})`,
+      Object.values(full),
+    );
+  };
+  const count = async () => (await db.query('select count(*)::int as n from public.feedback')).rows[0].n;
+
+  it('lets a visitor send feedback that only the admin can read', async () => {
+    await as(null, () => send({ rating: 5, kind: 'praise', contact: 'reader@example.com', page: '/job/abc' }));
+    await as(null, () => send({ kind: 'idea', contact: '+91 98765-43210' }));
+    await as(null, () => send({}));
+    await expect(as(null, () => db.query('select * from public.feedback'))).rejects.toThrow(/permission denied/);
+    expect((await as(OTHER, () => db.query('select * from public.feedback'))).rows).toHaveLength(0);
+    const rows = (await as(ADMIN, () => db.query('select contact from public.feedback order by contact'))).rows;
+    expect(rows.map(r => r.contact)).toEqual(['+91 98765-43210', 'reader@example.com', null]);
+  });
+
+  it('refuses bad ratings, kinds, contacts and pages', async () => {
+    const bad = [
+      { rating: 0 }, { rating: 6 }, { kind: 'spam' }, { message: 'hi' },
+      { contact: 'not a contact' }, { contact: '12345' }, { contact: '1234567890123456' }, { contact: 'a@b' },
+      { page: 'https://evil.example' },
+    ];
+    for (const row of bad) await expect(as(null, () => send(row))).rejects.toThrow(/check constraint/);
+  });
+
+  it('never lets a visitor or non-admin delete feedback', async () => {
+    const before = await count();
+    await expect(as(null, () => db.query('delete from public.feedback'))).rejects.toThrow(/permission denied/);
+    await as(OTHER, () => db.query('delete from public.feedback'));
+    expect(await count()).toBe(before);
+  });
+
+  it('stops new feedback while 200 messages are waiting', async () => {
+    const n = await count();
+    await db.query(`insert into public.feedback (message) select 'Message number ' || i from generate_series(1, $1::int) i`, [200 - n]);
+    await expect(as(null, () => send({}))).rejects.toThrow(/feedback_full/);
+    await as(ADMIN, () => db.query('delete from public.feedback'));
+    expect(await count()).toBe(0);
+  });
+});
+
+describe('helpful votes', () => {
+  const vote = (job_id, helpful) => db.query('insert into public.job_votes (job_id, helpful) values ($1, $2)', [job_id, helpful]);
+  const counts = () => db.query('select * from public.job_vote_counts()');
+
+  it('counts votes on open jobs, for the admin only', async () => {
+    const open = await as(ADMIN, () => insert(job({ title: 'Votable job' })));
+    await as(null, () => vote(open.id, true));
+    await as(null, () => vote(open.id, true));
+    await as(OTHER, () => vote(open.id, false));
+    const rows = (await as(ADMIN, counts)).rows.filter(r => r.job_id === open.id);
+    expect(rows.map(r => [Number(r.up), Number(r.down)])).toEqual([[2, 1]]);
+    await expect(as(null, counts)).rejects.toThrow(/permission denied/);
+    expect((await as(OTHER, counts)).rows).toHaveLength(0);
+    await expect(as(null, () => db.query('select * from public.job_votes'))).rejects.toThrow(/permission denied/);
+  });
+
+  it('refuses votes on closed, expired or missing jobs', async () => {
+    const closed = await as(ADMIN, () => insert(job({ title: 'Closed for votes', status: 'closed' })));
+    const expired = await as(ADMIN, () => insert(job({ title: 'Expired for votes', last_date: '2020-01-01' })));
+    for (const id of [closed.id, expired.id]) await expect(as(null, () => vote(id, true))).rejects.toThrow(/row-level security/);
+    await expect(as(null, () => vote('00000000-0000-4000-8000-00000000dead', true))).rejects.toThrow(/row-level security|foreign key/);
+  });
+
+  it('removes votes with their job', async () => {
+    const gone = await as(ADMIN, () => insert(job({ title: 'Deleted with votes' })));
+    await as(null, () => vote(gone.id, false));
+    await as(ADMIN, () => db.query('delete from public.jobs where id = $1', [gone.id]));
+    expect((await db.query('select count(*)::int as n from public.job_votes where job_id = $1', [gone.id])).rows[0].n).toBe(0);
+  });
+});

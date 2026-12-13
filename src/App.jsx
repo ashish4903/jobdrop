@@ -11,12 +11,13 @@ import JobPage from './components/JobPage.jsx';
 import Saved from './components/Saved.jsx';
 import Stories from './components/Stories.jsx';
 import ShareJob from './components/ShareJob.jsx';
+import Feedback from './components/Feedback.jsx';
 import NotFound from './components/NotFound.jsx';
 
 // The admin pages (and the Supabase library they use) load only on /admin.
 const Admin = lazy(() => import('./admin/Admin.jsx'));
 
-const TITLES = { home: `${SITE_NAME} · Fresh job openings`, about: `About · ${SITE_NAME}`, saved: `Saved jobs · ${SITE_NAME}`, stories: `Success stories · ${SITE_NAME}`, share: `Share a job · ${SITE_NAME}`, admin: `Admin · ${SITE_NAME}` };
+const TITLES = { home: `${SITE_NAME} · Fresh job openings`, about: `About · ${SITE_NAME}`, saved: `Saved jobs · ${SITE_NAME}`, stories: `Success stories · ${SITE_NAME}`, share: `Share a job · ${SITE_NAME}`, feedback: `Feedback · ${SITE_NAME}`, admin: `Admin · ${SITE_NAME}` };
 
 export default function App() {
   const route = useRoute();
@@ -33,6 +34,7 @@ export default function App() {
   else if (route.page === 'saved') page = <Saved />;
   else if (route.page === 'stories') page = <Stories />;
   else if (route.page === 'share') page = <ShareJob />;
+  else if (route.page === 'feedback') page = <Feedback query={route.query} />;
   else if (route.page === 'admin') page = <div className="wrap"><Suspense fallback={<p className="muted">Loading…</p>}><Admin query={route.query} /></Suspense></div>;
   else page = <div className="wrap"><NotFound /></div>;
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from '../components/Link.jsx';
-import { listAllJobs, updateJob } from './adminApi.js';
+import { listAllJobs, updateJob, voteCounts } from './adminApi.js';
 import { clearJobsCache } from '../lib/useJobs.js';
 import { deadlineLabel, isOpen, shareText, whatsappUrl } from '../lib/jobs.js';
 
@@ -17,9 +17,12 @@ export default function AdminJobs() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState('open');
   const [busy, setBusy] = useState('');
+  const [votes, setVotes] = useState({});
 
   useEffect(() => {
     listAllJobs().then(setJobs).catch(e => setError(e.message));
+    // Optional extra: the list works without it.
+    voteCounts().then(setVotes).catch(() => {});
   }, []);
 
   const counts = useMemo(() => {
@@ -69,6 +72,11 @@ export default function AdminJobs() {
               <div>
                 <p className="admin-title">{job.title}</p>
                 <p className="muted small">{job.company}{job.location && ` · ${job.location}`} · {job.status === 'closed' ? 'Closed' : deadlineLabel(job)}</p>
+                {votes[job.id] && (
+                  <p className="votes small" aria-label={`${votes[job.id].up} found it helpful, ${votes[job.id].down} did not`}>
+                    👍 {votes[job.id].up} · 👎 {votes[job.id].down}
+                  </p>
+                )}
               </div>
               <div className="row-actions">
                 <Link className="button small ghost" to={`/admin?edit=${job.id}`}>Edit</Link>

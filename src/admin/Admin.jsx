@@ -9,6 +9,7 @@ import Login from './Login.jsx';
 import AdminJobs from './AdminJobs.jsx';
 import AdminStories from './AdminStories.jsx';
 import AdminSubmissions from './AdminSubmissions.jsx';
+import AdminFeedback from './AdminFeedback.jsx';
 import JobForm from './JobForm.jsx';
 import Published from './Published.jsx';
 
@@ -87,7 +88,7 @@ export default function Admin({ query }) {
   if (query.has('new')) page = <JobForm key={`new-${from || ''}`} from={from && UUID.test(from) ? from.toLowerCase() : undefined} />;
   else if (edit && UUID.test(edit)) page = <JobForm key={edit} id={edit.toLowerCase()} />;
   else if (done && UUID.test(done)) page = <Published id={done.toLowerCase()} />;
-  else page = <><AdminJobs /><AdminSubmissions /><AdminStories /></>;
+  else page = <><AdminJobs /><AdminSubmissions /><AdminFeedback /><AdminStories /></>;
 
   return <>{bar}{page}</>;
 }
