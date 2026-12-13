@@ -3,13 +3,17 @@ import { navigate } from '../lib/router.js';
 import { clearJobsCache } from '../lib/useJobs.js';
 import { isOpen } from '../lib/jobs.js';
 import {
-  BOARDS, BOARD_NAMES, boardUrl, checkSource, detectBoard, loadFeed, parseBoardLink, stashRole, suggestions, takenDown,
+  BOARDS, BOARD_NAMES, boardUrl, checkSource, detectBoard, loadFeed, parseBoardLink, stashRole, storedFeed, suggestions,
+  takenDown, timeAgo,
 } from '../lib/feeds.js';
 import {
-  addSource, closeJob, listFeedJobs, listSkips, listSources, removeSource, setSourceActive, skipRole,
+  addSource, closeJob, feedRoleDescription, listFeedJobs, listFeedRoles, listSkips, listSources, removeSource,
+  setAutoPublish, setSourceActive, skipRole,
 } from './adminApi.js';
 
 const PAGE = 20;
+const RUNS_PAGE = 'https://github.com/ashish4903/jobdrop/actions/workflows/harvest.yml';
+const STALE_MS = 26 * 3600 * 1000; // the runs are 12 hours apart
 const EMPTY_NEW = { link: '', company: '', places: 'india, remote' };
 const without = (obj, key) => {
   const next = { ...obj };
@@ -150,35 +154,43 @@ export default function AdminFeeds() {
   const [sources, setSources] = useState(null);
   const [skips, setSkips] = useState([]);
   const [feedJobs, setFeedJobs] = useState([]);
-  const [results, setResults] = useState({}); // source id -> { state, data, error }
+  const [results, setResults] = useState({}); // source id -> { state, data, error }, for companies not run yet
+  const [stored, setStored] = useState([]); // feed_roles saved by the automatic runs
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [shown, setShown] = useState(PAGE);
+  const [openedAt] = useState(() => Date.now());
   const alive = useRef(true);
 
+  // A company the automatic runs haven't checked yet (just added) is read live, as before.
   const load = source => {
     setResults(r => ({ ...r, [source.id]: { state: 'loading' } }));
     loadFeed(source)
       .then(data => alive.current && setResults(r => ({ ...r, [source.id]: { state: 'ok', data } })))
       .catch(e => alive.current && setResults(r => ({ ...r, [source.id]: { state: 'error', error: e.message } })));
   };
+  const live = s => s.active && !s.last_run_at;
 
   useEffect(() => {
     alive.current = true;
-    Promise.all([listSources(), listSkips(), listFeedJobs()])
-      .then(([s, k, j]) => {
+    Promise.all([listSources(), listSkips(), listFeedJobs(), listFeedRoles()])
+      .then(([s, k, j, f]) => {
         if (!alive.current) return;
         setSources(s);
         setSkips(k);
         setFeedJobs(j);
-        s.filter(x => x.active).forEach(load);
+        setStored(f);
+        s.filter(live).forEach(load);
       })
       .catch(e => alive.current && setError(e.message));
     return () => { alive.current = false; };
   }, []);
 
-  const loaded = (sources || []).filter(s => s.active && results[s.id]?.data).map(s => ({ source: s, data: results[s.id].data }));
-  const roles = suggestions(loaded, { postedKeys: feedJobs.map(j => j.feed_key), skipped: skips });
+  const postedKeys = feedJobs.map(j => j.feed_key);
+  const feedOf = s => (s.last_run_at ? storedFeed(s, stored, postedKeys) : results[s.id]?.data);
+  const loaded = (sources || []).filter(s => s.active && feedOf(s)).map(s => ({ source: s, data: feedOf(s) }));
+  const lastRun = (sources || []).map(s => s.last_run_at).filter(Boolean).sort().pop();
+  const roles = suggestions(loaded, { postedKeys, skipped: skips });
   const gone = takenDown(feedJobs.filter(j => j.status === 'published' && isOpen(j)), loaded);
 
   const act = async (id, fn) => {
@@ -193,9 +205,20 @@ export default function AdminFeeds() {
     }
   };
 
-  const publish = role => {
-    stashRole(role);
+  const publish = role => act(role.key, async () => {
+    // Saved roles come without their description, to keep the list small; fetch it now.
+    const description = role.description || (role.source.last_run_at ? await feedRoleDescription(role.key) : '');
+    stashRole({ ...role, description });
     navigate(`/admin?new&feed=${encodeURIComponent(role.key)}`);
+  });
+  const autoPublish = source => {
+    const on = !source.auto_publish;
+    if (on && !window.confirm(`Publish new roles from ${source.company} automatically, without your review?\n\n`
+      + 'Only roles first seen from now on are published (not the ones waiting below), at the next automatic check.')) return;
+    act(source.id, async () => {
+      const next = await setAutoPublish(source.id, on);
+      setSources(list => list.map(s => (s.id === next.id ? next : s)));
+    });
   };
   const skip = role => act(role.key, async () => {
     await skipRole(role.key);
@@ -211,7 +234,7 @@ export default function AdminFeeds() {
   const toggle = source => act(source.id, async () => {
     const next = await setSourceActive(source.id, !source.active);
     setSources(list => list.map(s => (s.id === next.id ? next : s)));
-    if (next.active) load(next);
+    if (live(next)) load(next);
   });
   const remove = source => {
     if (!window.confirm(`Stop following ${source.company}? Jobs you already posted stay.`)) return;
@@ -225,14 +248,21 @@ export default function AdminFeeds() {
     load(source);
   };
 
+  // -> { text, bad }
   const status = source => {
-    if (!source.active) return 'Paused';
-    const r = results[source.id];
-    if (!r || r.state === 'loading') return 'Checking…';
-    if (r.state === 'error') return `Couldn't load: ${r.error}`;
+    if (!source.active) return { text: 'Paused' };
     const fresh = roles.filter(x => x.source.id === source.id).length;
-    return `${r.data.roles.length} in your places · ${fresh} new${r.data.complete ? '' : ' · partial list'}`;
+    if (source.last_run_at) {
+      const when = `Checked ${timeAgo(source.last_run_at)}`;
+      if (source.last_ok === false) return { text: `${when}: ${source.last_error || 'the check failed.'}`, bad: true };
+      return { text: `${when} · ${source.last_count ?? 0} in your places · ${fresh} new${source.last_complete ? '' : ' · partial list'}` };
+    }
+    const r = results[source.id];
+    if (!r || r.state === 'loading') return { text: 'Checking…' };
+    if (r.state === 'error') return { text: `Couldn't load: ${r.error}`, bad: true };
+    return { text: `${r.data.roles.length} in your places · ${fresh} new${r.data.complete ? '' : ' · partial list'}` };
   };
+  const stale = lastRun && openedAt - new Date(lastRun) > STALE_MS;
 
   return (
     <section className="admin admin-feeds">
@@ -241,6 +271,21 @@ export default function AdminFeeds() {
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
       {!sources && !error && <p className="muted">Loading…</p>}
+      {sources?.length > 0 && (
+        stale ? (
+          <p className="form-error small feed-health" role="status">
+            The automatic check hasn't run since {timeAgo(lastRun)}.{' '}
+            <a href={RUNS_PAGE} target="_blank" rel="noopener noreferrer">Open it on GitHub</a> and press Run workflow
+            (GitHub pauses schedules after 60 days without changes to the repository).
+          </p>
+        ) : (
+          <p className="muted small feed-health">
+            {lastRun
+              ? `Checked automatically twice a day · last run ${timeAgo(lastRun)}.`
+              : 'Automatic checks are not set up yet, so companies are checked each time you open Admin.'}
+          </p>
+        )
+      )}
 
       {gone.length > 0 && (
         <div className="card feed-gone">
@@ -265,19 +310,22 @@ export default function AdminFeeds() {
       {sources?.length > 0 && (
         <>
           <p className="admin-title feed-sub">Suggested</p>
-          {roles.length === 0 && <p className="muted empty-tab">No new roles right now. Feeds are checked each time you open Admin.</p>}
+          {roles.length === 0 && <p className="muted empty-tab">No new roles right now.</p>}
           <ul className="admin-list">
             {roles.slice(0, shown).map(role => (
               <li key={role.key} className="card admin-row feed-row">
                 <div>
-                  <p className="admin-title">{role.title}</p>
+                  <p className="admin-title">
+                    {role.title}
+                    {role.method === 'ai' && <span className="badge ai-badge" title="Read from the page by AI. Check every detail.">AI-read · check details</span>}
+                  </p>
                   <p className="muted small">
                     {role.company}{role.location && ` · ${role.location}`}{role.remote && !/remote/i.test(role.location) ? ' · Remote' : ''}
                     {role.posted && ` · ${dateLabel(role.posted)}`}
                   </p>
                 </div>
                 <div className="row-actions">
-                  <button type="button" className="button small" onClick={() => publish(role)}>Review &amp; publish</button>
+                  <button type="button" className="button small" disabled={busy === role.key} onClick={() => publish(role)}>Review &amp; publish</button>
                   <a className="button small ghost" href={role.url} target="_blank" rel="noopener noreferrer nofollow">Open ↗</a>
                   <button type="button" className="button small ghost" disabled={busy === role.key} onClick={() => skip(role)}>Skip</button>
                 </div>
@@ -308,10 +356,15 @@ export default function AdminFeeds() {
                   <p className="admin-title">{source.company}</p>
                   <p className="muted small">
                     {BOARDS[source.ats]} · {source.slug}{source.places.length > 0 && ` · ${source.places.join(', ')}`}
+                    {source.auto_publish && <> · <strong className="auto-on">Publishes automatically</strong></>}
                   </p>
-                  <p className={results[source.id]?.state === 'error' && source.active ? 'small form-error' : 'small'}>{status(source)}</p>
+                  <p className={status(source).bad ? 'small form-error' : 'small'}>{status(source).text}</p>
                 </div>
                 <div className="row-actions">
+                  <button type="button" className="button small ghost" disabled={busy === source.id} onClick={() => autoPublish(source)}
+                    aria-pressed={Boolean(source.auto_publish)}>
+                    {source.auto_publish ? 'Stop auto-publish' : 'Auto-publish'}
+                  </button>
                   <button type="button" className="button small ghost" disabled={busy === source.id} onClick={() => toggle(source)}>
                     {source.active ? 'Pause' : 'Resume'}
                   </button>

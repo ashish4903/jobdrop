@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  checkSource, clearRole, detectBoard, formFromRole, loadFeed, parseBoardLink, parsePlaces, peekRole, stashRole, suggestions, takenDown,
+  checkSource, clearRole, detectBoard, formFromRole, loadFeed, parseBoardLink, parsePlaces, peekRole, stashRole, storedFeed, suggestions,
+  takenDown, timeAgo,
 } from './feeds.js';
 
 const SRC = { id: 's1', ats: 'lever', slug: 'acme', company: 'Acme', places: ['india', 'remote'] };
@@ -129,5 +130,42 @@ describe('detectBoard', () => {
   it("passes on the server's message", async () => {
     await expect(detectBoard('x', { fetchImpl: async () => Response.json({ error: 'Use an https:// link.' }, { status: 400 }) })).rejects.toThrow('Use an https:// link.');
     await expect(detectBoard('x', { fetchImpl: async () => new Response('<html>', { status: 200 }) })).rejects.toThrow(/answered 200/);
+  });
+});
+
+describe('storedFeed', () => {
+  const source = { ...SRC, last_run_at: '2026-12-13T01:30:00Z', last_complete: true, last_total: 40 };
+  const row = (id, extra = {}) => ({
+    feed_key: `lever:acme:${id}`, source_id: 's1', title: `Role ${id}`, company: '', location: 'Pune', remote: false, type: '',
+    url: `https://jobs.lever.co/acme/${id}`, apply_url: null, posted: '2026-12-01', method: 'api', missed: 0, ...extra,
+  });
+  const rows = [row('r1'), row('r2', { missed: 1 }), row('r3', { method: 'ai' }), row('x', { source_id: 's2', feed_key: 'lever:other:x' })];
+
+  it("turns a company's saved roles into the shape of a live feed", () => {
+    const data = storedFeed(source, rows);
+    expect(data).toMatchObject({ stored: true, total: 40, complete: true });
+    expect(data.roles.map(r => r.key)).toEqual(['lever:acme:r1', 'lever:acme:r3']); // r2 missing from the last run
+    expect(data.roles[0]).toMatchObject({ apply_url: 'https://jobs.lever.co/acme/r1', description: '', method: 'api' });
+    expect(data.roles[1].method).toBe('ai');
+  });
+
+  it('works with suggestions and takenDown like a live feed', () => {
+    const posted = ['lever:acme:r2', 'lever:acme:old', 'lever:acme:r1'];
+    const data = storedFeed(source, rows, posted);
+    expect(data.keys).toEqual(['lever:acme:r1', 'lever:acme:r3', 'lever:acme:old']); // never-seen posted job counts as listed
+    expect(suggestions([{ source, data }], { postedKeys: posted }).map(r => r.key)).toEqual(['lever:acme:r3']);
+    const open = posted.map((feed_key, i) => ({ id: `j${i}`, feed_key }));
+    expect(takenDown(open, [{ source, data }]).map(j => j.feed_key)).toEqual(['lever:acme:r2']);
+    expect(takenDown(open, [{ source: { ...source, last_complete: false }, data: storedFeed({ ...source, last_complete: false }, rows, posted) }])).toEqual([]);
+  });
+});
+
+describe('timeAgo', () => {
+  const now = new Date('2026-12-13T12:00:00Z');
+  it('says how long ago, roughly', () => {
+    expect(timeAgo('2026-12-13T11:59:30Z', now)).toBe('just now');
+    expect(timeAgo('2026-12-13T11:15:00Z', now)).toBe('45 min ago');
+    expect(timeAgo('2026-12-13T01:30:00Z', now)).toBe('11 h ago');
+    expect(timeAgo('2026-12-10T12:00:00Z', now)).toBe('3 days ago');
   });
 });

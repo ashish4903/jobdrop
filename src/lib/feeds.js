@@ -69,6 +69,39 @@ export function suggestions(results, { postedKeys = [], skipped = [] } = {}) {
 }
 
 /**
+ * A company's roles as the automatic runs saved them (feed_roles rows), in the shape loadFeed answers
+ * with. Roles missing from the last complete run are left out of `keys`, so they count as taken down;
+ * posted jobs the runs have never seen count as still listed.
+ */
+export function storedFeed(source, rows, postedKeys = []) {
+  const mine = rows.filter(r => r.source_id === source.id);
+  const listed = mine.filter(r => r.missed === 0);
+  const known = new Set(mine.map(r => r.feed_key));
+  const prefix = prefixOf(source);
+  return {
+    stored: true,
+    company: '',
+    total: source.last_total ?? 0,
+    complete: Boolean(source.last_complete),
+    keys: [...listed.map(r => r.feed_key), ...postedKeys.filter(k => k?.startsWith(prefix) && !known.has(k))],
+    roles: listed.map(r => ({
+      key: r.feed_key, title: r.title, company: r.company, location: r.location, remote: r.remote, type: r.type,
+      url: r.url, apply_url: r.apply_url || r.url, posted: r.posted || '', description: '', method: r.method,
+    })),
+  };
+}
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago". */
+export function timeAgo(when, now = new Date()) {
+  const mins = Math.max(0, Math.round((now - new Date(when)) / 60000));
+  if (mins < 2) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 36) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
+/**
  * Open jobs posted from a feed whose role is no longer on the company's board.
  * Only feeds that loaded completely count, so a failed or partial feed never suggests a close.
  */

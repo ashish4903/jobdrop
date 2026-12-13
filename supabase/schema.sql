@@ -464,6 +464,275 @@ create policy "Admins manage skips" on public.feed_skips
 revoke all on public.sources, public.feed_skips from anon, authenticated;
 grant select, insert, update, delete on public.sources, public.feed_skips to authenticated;
 
+-- ---------- Automatic feed runs (the "bot") ----------
+-- A scheduled GitHub Action reads every followed company's job board twice a day and keeps the roles
+-- in your places in feed_roles, where Admin reviews them. It signs in as a separate bot user, never
+-- with the service key. The bot has no table rights of its own: it can only call the bot_* functions
+-- below, which check that the caller is the bot and do one narrow thing each.
+create table if not exists public.bots (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  added_at timestamptz not null default now()
+);
+alter table public.bots enable row level security;
+-- No policies on purpose: nobody can read or change this table through the API.
+revoke all on public.bots from anon, authenticated;
+
+create or replace function public.is_bot()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.bots where user_id = (select auth.uid()));
+$$;
+revoke all on function public.is_bot() from public;
+grant execute on function public.is_bot() to authenticated;
+
+-- What the last automatic run found for each company, and whether its new roles publish themselves.
+alter table public.sources add column if not exists auto_publish boolean not null default false;
+alter table public.sources add column if not exists auto_publish_since timestamptz;
+alter table public.sources add column if not exists last_run_at timestamptz;
+alter table public.sources add column if not exists last_ok boolean;
+alter table public.sources add column if not exists last_complete boolean;
+alter table public.sources add column if not exists last_count integer;
+alter table public.sources add column if not exists last_total integer;
+alter table public.sources add column if not exists last_error text;
+alter table public.sources drop constraint if exists sources_last_error_check;
+alter table public.sources add constraint sources_last_error_check check (char_length(last_error) <= 300);
+
+-- Switching auto-publish on starts the clock: only roles first seen after that publish themselves,
+-- never the backlog that was already waiting for review.
+create or replace function public.sources_auto_publish_since()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not new.auto_publish then
+    new.auto_publish_since := null;
+  elsif tg_op = 'INSERT' or not old.auto_publish then
+    new.auto_publish_since := now();
+  else
+    new.auto_publish_since := old.auto_publish_since;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists sources_auto_publish_since on public.sources;
+create trigger sources_auto_publish_since
+  before insert or update on public.sources
+  for each row execute function public.sources_auto_publish_since();
+
+-- Roles in your places, as the last runs saw them. missed counts complete runs in a row that no
+-- longer listed the role; 2 means the company took it down.
+create table if not exists public.feed_roles (
+  feed_key    text primary key,
+  source_id   uuid not null references public.sources (id) on delete cascade,
+  title       text not null check (char_length(title) between 1 and 200),
+  company     text not null default '' check (char_length(company) <= 120),
+  location    text not null default '' check (char_length(location) <= 200),
+  remote      boolean not null default false,
+  type        text not null default '' check (char_length(type) <= 60),
+  url         text not null check (url ~ '^https://[^\s]+$' and char_length(url) <= 2000),
+  apply_url   text check (apply_url ~ '^https://[^\s]+$' and char_length(apply_url) <= 2000),
+  posted      date,
+  description text not null default '' check (char_length(description) <= 8000),
+  method      text not null default 'api' check (method in ('api', 'jsonld', 'ai')),
+  first_seen  timestamptz not null default now(),
+  last_seen   timestamptz not null default now(),
+  missed      integer not null default 0
+);
+create index if not exists feed_roles_source_idx on public.feed_roles (source_id);
+alter table public.feed_roles drop constraint if exists feed_roles_feed_key_check;
+alter table public.feed_roles add constraint feed_roles_feed_key_check
+  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
+
+alter table public.feed_roles enable row level security;
+drop policy if exists "Admins read feed roles" on public.feed_roles;
+create policy "Admins read feed roles" on public.feed_roles
+  for select to authenticated
+  using ((select public.is_admin()));
+revoke all on public.feed_roles from anon, authenticated;
+grant select on public.feed_roles to authenticated;
+
+create or replace function public.bot_check()
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (select public.is_bot()) then
+    raise exception 'Only the feed bot can do this.' using errcode = '42501';
+  end if;
+end;
+$$;
+revoke all on function public.bot_check() from public;
+
+-- The companies to check.
+create or replace function public.bot_sources()
+returns table (id uuid, ats text, slug text, company text, places text[])
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.bot_check();
+  return query select s.id, s.ats, s.slug, s.company, s.places from public.sources s where s.active order by s.company;
+end;
+$$;
+
+-- Saves one company's run: its roles in your places (at most 500), and the keys of every role on
+-- its board. Only a complete list moves roles towards "taken down". A failed run only records why.
+create or replace function public.bot_save(p_source uuid, p_roles jsonb, p_keys text[], p_complete boolean, p_error text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  prefix text;
+  r jsonb;
+  saved integer := 0;
+begin
+  perform public.bot_check();
+  select s.ats || ':' || s.slug || ':' into prefix from public.sources s where s.id = p_source;
+  if prefix is null then
+    raise exception 'Unknown company.';
+  end if;
+  if p_error is not null then
+    update public.sources set last_run_at = now(), last_ok = false, last_error = left(p_error, 300) where id = p_source;
+    return 0;
+  end if;
+  if jsonb_typeof(p_roles) is distinct from 'array' or jsonb_array_length(p_roles) > 500 or cardinality(p_keys) > 5000 then
+    raise exception 'Too many roles.';
+  end if;
+
+  for r in select value from jsonb_array_elements(p_roles) loop
+    continue when left(r->>'key', length(prefix)) is distinct from prefix; -- only this company's roles
+    begin
+      insert into public.feed_roles as f
+        (feed_key, source_id, title, company, location, remote, type, url, apply_url, posted, description, method)
+      values (
+        r->>'key', p_source, left(btrim(r->>'title'), 200), left(coalesce(r->>'company', ''), 120),
+        left(coalesce(r->>'location', ''), 200), coalesce((r->>'remote')::boolean, false),
+        left(coalesce(r->>'type', ''), 60), r->>'url', nullif(r->>'apply_url', ''),
+        case when r->>'posted' ~ '^\d{4}-\d{2}-\d{2}$' then (r->>'posted')::date end,
+        left(coalesce(r->>'description', ''), 8000), coalesce(nullif(r->>'method', ''), 'api'))
+      on conflict (feed_key) do update set
+        title = excluded.title, company = excluded.company, location = excluded.location,
+        remote = excluded.remote, type = excluded.type, url = excluded.url, apply_url = excluded.apply_url,
+        posted = coalesce(excluded.posted, f.posted),
+        -- keep a description already read when this run couldn't load it
+        description = case when excluded.description = '' then f.description else excluded.description end,
+        method = excluded.method, last_seen = now(), missed = 0
+      where f.source_id = p_source;
+      saved := saved + 1;
+    exception when check_violation or not_null_violation or invalid_text_representation then
+      null; -- a malformed role is skipped, the rest are saved
+    end;
+  end loop;
+
+  if p_complete then
+    update public.feed_roles set missed = missed + 1
+      where source_id = p_source and not (feed_key = any (coalesce(p_keys, '{}')));
+    update public.feed_roles set missed = 0
+      where source_id = p_source and missed > 0 and feed_key = any (coalesce(p_keys, '{}'));
+  end if;
+  -- Forget roles that have been gone for two weeks.
+  delete from public.feed_roles where source_id = p_source and missed >= 3 and last_seen < now() - interval '14 days';
+
+  update public.sources set
+    last_run_at = now(), last_ok = true, last_complete = p_complete, last_count = saved,
+    last_total = cardinality(coalesce(p_keys, '{}')), last_error = null
+  where id = p_source;
+  return saved;
+end;
+$$;
+
+-- Roles that publish themselves: from companies switched to auto-publish, first seen after it was
+-- switched on, still listed, not read by AI, and not already posted or skipped.
+create or replace function public.bot_to_publish()
+returns setof public.feed_roles
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.bot_check();
+  return query
+    select f.* from public.feed_roles f join public.sources s on s.id = f.source_id
+    where s.active and s.auto_publish and f.first_seen >= s.auto_publish_since
+      and f.missed = 0 and f.method <> 'ai'
+      and not exists (select 1 from public.feed_skips k where k.feed_key = f.feed_key)
+      and not exists (select 1 from public.jobs j where j.feed_key = f.feed_key)
+    order by f.first_seen
+    limit 50;
+end;
+$$;
+
+-- Publishes one of those roles, with the job form's fields worked out by the bot. Everything is
+-- checked again here, and the jobs table's own checks apply.
+create or replace function public.bot_publish(p_key text, p_job jsonb)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  new_id uuid;
+begin
+  perform public.bot_check();
+  if not exists (select 1 from public.bot_to_publish() t where t.feed_key = p_key) then
+    raise exception 'That role is not set to publish automatically.' using errcode = '42501';
+  end if;
+  insert into public.jobs
+    (title, company, location, job_type, work_mode, experience, category, skills, description, apply_url, source_url, feed_key)
+  values (
+    p_job->>'title', p_job->>'company', coalesce(p_job->>'location', ''),
+    coalesce(p_job->>'job_type', 'full-time'), coalesce(p_job->>'work_mode', 'onsite'),
+    coalesce(p_job->>'experience', 'fresher'), coalesce(p_job->>'category', 'other'),
+    coalesce(array(select jsonb_array_elements_text(case when jsonb_typeof(p_job->'skills') = 'array' then p_job->'skills' else '[]'::jsonb end)), '{}'),
+    coalesce(p_job->>'description', ''), nullif(p_job->>'apply_url', ''), nullif(p_job->>'source_url', ''), p_key)
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+
+-- Closes open jobs whose role the company took down (missing from 2 complete runs in a row).
+create or replace function public.bot_close_gone()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  closed integer;
+begin
+  perform public.bot_check();
+  update public.jobs j set status = 'closed'
+  from public.feed_roles f
+  where f.feed_key = j.feed_key and f.missed >= 2 and j.status = 'published';
+  get diagnostics closed = row_count;
+  return closed;
+end;
+$$;
+
+revoke all on function public.bot_sources() from public;
+revoke all on function public.bot_save(uuid, jsonb, text[], boolean, text) from public;
+revoke all on function public.bot_to_publish() from public;
+revoke all on function public.bot_publish(text, jsonb) from public;
+revoke all on function public.bot_close_gone() from public;
+grant execute on function public.bot_sources() to authenticated;
+grant execute on function public.bot_save(uuid, jsonb, text[], boolean, text) to authenticated;
+grant execute on function public.bot_to_publish() to authenticated;
+grant execute on function public.bot_publish(text, jsonb) to authenticated;
+grant execute on function public.bot_close_gone() to authenticated;
+
 -- ---------- Usage (for the admin's free-tier panel) ----------
 -- Sizes and counts only; returns null for anyone who isn't an admin.
 create or replace function public.admin_usage()
@@ -502,3 +771,15 @@ grant execute on function public.admin_usage() to authenticated;
 --      insert into public.admins (user_id)
 --      select id from auth.users where email = 'you@example.com'
 --      on conflict do nothing;
+
+-- ---------- Set up the feed bot (for the automatic runs) ----------
+-- 1. In Authentication > Users, choose "Add user" > "Create new user" with an email only used for
+--    this (it never receives mail, e.g. jobdrop-bot@<your domain>) and a long random password.
+--    Tick "Auto Confirm User".
+-- 2. Run this with that email:
+--      insert into public.bots (user_id)
+--      select id from auth.users where email = 'jobdrop-bot@example.com'
+--      on conflict do nothing;
+-- 3. In GitHub > the repository > Settings > Secrets and variables > Actions, add the secrets
+--    JOBDROP_BOT_EMAIL and JOBDROP_BOT_PASSWORD, and the variables SUPABASE_URL and
+--    SUPABASE_PUBLISHABLE_KEY (the same public values the website uses).
