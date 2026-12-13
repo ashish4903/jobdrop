@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { navigate } from '../lib/router.js';
 import { clearJobsCache } from '../lib/useJobs.js';
 import { isOpen } from '../lib/jobs.js';
-import { BOARDS, BOARD_NAMES, checkSource, loadFeed, parseBoardLink, stashRole, suggestions, takenDown } from '../lib/feeds.js';
+import {
+  BOARDS, BOARD_NAMES, boardUrl, checkSource, detectBoard, loadFeed, parseBoardLink, stashRole, suggestions, takenDown,
+} from '../lib/feeds.js';
 import {
   addSource, closeJob, listFeedJobs, listSkips, listSources, removeSource, setSourceActive, skipRole,
 } from './adminApi.js';
@@ -14,6 +16,8 @@ const without = (obj, key) => {
   delete next[key];
   return next;
 };
+// Something that could be a web page's address (not yet a job-board link).
+const looksLikePage = link => /^(https?:\/\/)?[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(link.trim());
 const dateLabel = d => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
 
 function AddSource({ onAdded }) {
@@ -21,29 +25,62 @@ function AddSource({ onAdded }) {
   const [errors, setErrors] = useState({});
   const [test, setTest] = useState(null); // { state: 'loading' | 'ok' | 'error', text }
   const [saving, setSaving] = useState(false);
+  const [choices, setChoices] = useState(null); // several boards found on one careers page
   const board = parseBoardLink(form.link);
+  const findFirst = !board && looksLikePage(form.link);
 
   const set = key => e => {
     setForm(f => ({ ...f, [key]: e.target.value }));
     setErrors(errs => without(errs, key));
     setTest(null);
+    setChoices(null);
   };
 
-  const check = () => {
-    const out = checkSource(form);
+  const check = (values = form) => {
+    const out = checkSource(values);
     setErrors(out.errors);
     return out;
   };
 
-  const runTest = async () => {
-    const { row, errors: found } = check();
+  const runTest = async (values = form) => {
+    const { row, errors: found } = check(values);
     if (found.link || found.places) return;
     setTest({ state: 'loading', text: 'Checking the job board…' });
     try {
       const data = await loadFeed(row);
-      if (!form.company.trim() && data.company) setForm(f => ({ ...f, company: data.company }));
+      if (!values.company.trim() && data.company) setForm(f => ({ ...f, company: data.company }));
       if (data.company) setErrors(errs => without(errs, 'company'));
       setTest({ state: 'ok', text: `${data.total} ${data.total === 1 ? 'role' : 'roles'} on the board, ${data.roles.length} in your places.` });
+    } catch (e) {
+      setTest({ state: 'error', text: e.message });
+    }
+  };
+
+  // Use one of the boards found on a careers page, and check it straight away.
+  const pick = found => {
+    const next = { ...form, link: boardUrl(found) };
+    setForm(next);
+    setChoices(null);
+    runTest(next);
+  };
+
+  const findBoard = async () => {
+    setErrors(errs => without(errs, 'link'));
+    setChoices(null);
+    setTest({ state: 'loading', text: 'Looking for the job board on that page…' });
+    try {
+      const { boards, system } = await detectBoard(form.link);
+      if (boards.length === 1) return pick(boards[0]);
+      if (boards.length > 1) {
+        setChoices(boards);
+        return setTest({ state: 'ok', text: `Found ${boards.length} job boards on that page. Pick one:` });
+      }
+      setTest({
+        state: 'error',
+        text: system
+          ? `This page uses ${system}, which JobDrop can't read yet. Add its jobs by hand instead.`
+          : `No ${BOARD_NAMES} board found on that page. Add its jobs by hand instead.`,
+      });
     } catch (e) {
       setTest({ state: 'error', text: e.message });
     }
@@ -70,10 +107,10 @@ function AddSource({ onAdded }) {
       <p className="admin-title">Follow a company</p>
       <label className={errors.link ? 'field has-error' : 'field'}>
         <span>Careers-page link</span>
-        <input value={form.link} onChange={set('link')} inputMode="url" autoComplete="off" placeholder="https://jobs.lever.co/acme" />
+        <input value={form.link} onChange={set('link')} inputMode="url" autoComplete="off" placeholder="https://acme.com/careers" />
         {errors.link
           ? <small className="field-error">{errors.link}</small>
-          : <small className="muted">{board ? `${BOARDS[board.ats]} · ${board.slug}` : 'A link on boards.greenhouse.io, jobs.lever.co, jobs.ashbyhq.com, jobs.smartrecruiters.com or app.careerpuck.com.'}</small>}
+          : <small className="muted">{board ? `${BOARDS[board.ats]} · ${board.slug}` : `A company's careers page, or a link from ${BOARD_NAMES}.`}</small>}
       </label>
       <label className={errors.company ? 'field has-error' : 'field'}>
         <span>Company name</span>
@@ -88,8 +125,19 @@ function AddSource({ onAdded }) {
           : <small className="muted">Only roles whose location mentions one of these are suggested. "remote" also matches remote roles. Leave empty for all.</small>}
       </label>
       {test && <p className={test.state === 'error' ? 'form-error small' : 'note'} role="status">{test.text}</p>}
+      {choices && (
+        <div className="row-actions feed-choices">
+          {choices.map(c => (
+            <button key={`${c.ats}:${c.slug}`} type="button" className="button small ghost" onClick={() => pick(c)}>
+              {BOARDS[c.ats]} · {c.slug}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="row-actions">
-        <button type="button" className="button small ghost" onClick={runTest} disabled={test?.state === 'loading'}>Test</button>
+        <button type="button" className="button small ghost" onClick={() => (findFirst ? findBoard() : runTest())} disabled={test?.state === 'loading'}>
+          {findFirst ? 'Find job board' : 'Test'}
+        </button>
         <button type="submit" className="button small" disabled={saving}>{saving ? 'Adding…' : 'Add company'}</button>
       </div>
     </form>

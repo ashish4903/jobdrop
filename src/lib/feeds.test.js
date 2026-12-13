@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  checkSource, clearRole, formFromRole, loadFeed, parseBoardLink, parsePlaces, peekRole, stashRole, suggestions, takenDown,
+  checkSource, clearRole, detectBoard, formFromRole, loadFeed, parseBoardLink, parsePlaces, peekRole, stashRole, suggestions, takenDown,
 } from './feeds.js';
 
 const SRC = { id: 's1', ats: 'lever', slug: 'acme', company: 'Acme', places: ['india', 'remote'] };
@@ -113,5 +113,21 @@ describe('loadFeed', () => {
   it("passes on the server's message", async () => {
     await expect(loadFeed(SRC, { fetchImpl: async () => Response.json({ error: 'No job board found' }, { status: 404 }) })).rejects.toThrow('No job board found');
     await expect(loadFeed(SRC, { fetchImpl: async () => new Response('<html>', { status: 200 }) })).rejects.toThrow(/answered 200/);
+  });
+});
+
+describe('detectBoard', () => {
+  it('asks /api/detect about the careers page', async () => {
+    const answer = { boards: [{ ats: 'lever', slug: 'acme' }], system: '' };
+    const fetchImpl = vi.fn(async () => Response.json(answer));
+    expect(await detectBoard('  https://acme.com/careers ', { fetchImpl })).toEqual(answer);
+    const u = new URL(fetchImpl.mock.calls[0][0], 'https://x');
+    expect(u.pathname).toBe('/api/detect');
+    expect(u.searchParams.get('url')).toBe('https://acme.com/careers');
+  });
+
+  it("passes on the server's message", async () => {
+    await expect(detectBoard('x', { fetchImpl: async () => Response.json({ error: 'Use an https:// link.' }, { status: 400 }) })).rejects.toThrow('Use an https:// link.');
+    await expect(detectBoard('x', { fetchImpl: async () => new Response('<html>', { status: 200 }) })).rejects.toThrow(/answered 200/);
   });
 });
