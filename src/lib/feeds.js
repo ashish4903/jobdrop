@@ -2,44 +2,11 @@
 // picking suggestions, spotting posted jobs the company took down, and filling the job form.
 import { EMPTY_FORM } from './jobForm.js';
 import { guessCategory, parseExperience, parseJobType, parseWorkMode } from './parsePost.js';
+import { BOARDS, BOARD_NAMES, SLUG, parseBoardLink } from './boards.js';
 
-export const BOARDS = {
-  greenhouse: 'Greenhouse',
-  lever: 'Lever',
-  ashby: 'Ashby',
-  smartrecruiters: 'SmartRecruiters',
-  careerpuck: 'CareerPuck',
-};
-export const BOARD_NAMES = 'Greenhouse, Lever, Ashby, SmartRecruiters or CareerPuck';
-const SLUG = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/;
+export { BOARDS, BOARD_NAMES, boardUrl, parseBoardLink } from './boards.js';
+
 const PLACE = /^[a-z][a-z -]{0,29}$/;
-
-// Careers-page hosts -> board, and where the company's name sits in the path
-// (first segment, or after /job-board/ on CareerPuck).
-const HOSTS = [
-  [/^(job-)?boards(\.eu)?\.greenhouse\.io$/, 'greenhouse'],
-  [/^jobs(\.eu)?\.lever\.co$/, 'lever'],
-  [/^jobs\.ashbyhq\.com$/, 'ashby'],
-  [/^(jobs|careers)\.smartrecruiters\.com$/, 'smartrecruiters'],
-  [/^app\.careerpuck\.com$/, 'careerpuck', 'job-board'],
-];
-
-/** A careers-page link (or "board/slug") -> { ats, slug }, or null if it isn't one of the supported boards. */
-export function parseBoardLink(input) {
-  const raw = String(input || '').trim();
-  try {
-    const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
-    const hit = HOSTS.find(([re]) => re.test(u.hostname.toLowerCase()));
-    if (!hit) return null;
-    const parts = u.pathname.split('/').filter(Boolean);
-    if (hit[2] && parts.shift() !== hit[2]) return null;
-    // Greenhouse's embed link: boards.greenhouse.io/embed/job_board?for=acme
-    const slug = (hit[1] === 'greenhouse' && u.searchParams.get('for')) || parts[0] || '';
-    return SLUG.test(slug) && slug !== 'embed' ? { ats: hit[1], slug } : null;
-  } catch {
-    return null;
-  }
-}
 
 /** "India, Pune , remote" -> ['india', 'pune', 'remote'], or null if a keyword has odd characters. */
 export function parsePlaces(input) {
@@ -54,7 +21,7 @@ export function checkSource({ link, ats, slug, company, places }) {
   const fromLink = link ? parseBoardLink(link) : null;
   const board = fromLink?.ats || ats;
   const name = fromLink?.slug || String(slug || '').trim();
-  if (!BOARDS[board] || !SLUG.test(name)) errors.link = `Paste a careers-page link from ${BOARD_NAMES}.`;
+  if (!BOARDS[board] || !SLUG.test(name)) errors.link = `Paste a link from ${BOARD_NAMES}, or a company careers page and tap Find job board.`;
   const companyName = String(company || '').trim();
   if (!companyName || companyName.length > 80) errors.company = 'Add the company name.';
   const keywords = parsePlaces(places);
@@ -69,6 +36,15 @@ export async function loadFeed(source, { fetchImpl = fetch, signal } = {}) {
   let body = null;
   try { body = await res.json(); } catch { /* handled below */ }
   if (!res.ok || !body || !Array.isArray(body.roles)) throw new Error(body?.error || `The feed answered ${res.status}.`);
+  return body;
+}
+
+/** The job boards behind a company's careers page, from /api/detect. -> { boards: [{ ats, slug }], system } */
+export async function detectBoard(link, { fetchImpl = fetch, signal } = {}) {
+  const res = await fetchImpl(`/api/detect?${new URLSearchParams({ url: String(link || '').trim() })}`, { signal });
+  let body = null;
+  try { body = await res.json(); } catch { /* handled below */ }
+  if (!res.ok || !body || !Array.isArray(body.boards)) throw new Error(body?.error || `The page check answered ${res.status}.`);
   return body;
 }
 

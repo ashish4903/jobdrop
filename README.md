@@ -104,8 +104,17 @@ those boards and suggest new roles for you to review. Nothing is posted automati
 | SmartRecruiters | `jobs.smartrecruiters.com/<company>` |
 | CareerPuck | `app.careerpuck.com/job-board/<company>` |
 
-Open a company's Careers page and click any job. If the address is on one of these sites, the
-company can be followed. LinkedIn, Naukri and Workday can't be followed: they have no public feed.
+You don't need to find the board yourself: paste the company's own careers page (for example
+`acme.com/careers`) and press **Find job board**. `/api/detect` opens that page once and looks for
+links to these boards in it (pattern matching only, no AI). It names the hiring system when the page
+uses one JobDrop can't read, such as Workday, iCIMS, SuccessFactors or Darwinbox. Some careers
+pages build their job list in the browser or block automated visits; for those, open any job and
+check the address, or add the jobs by hand. LinkedIn, Naukri and Workday can't be followed: they
+have no public feed.
+
+`/api/detect` only opens public `https` pages: no IP addresses or local names, nothing that
+resolves to a private address, at most 3 redirects (each checked again), 8 seconds and 2 MB. It
+answers with the boards found, never the page itself, and is cached for a day.
 
 CareerPuck's job list is public (its own pages read it, without a login, and its robots.txt allows
 everything) but isn't documented for other apps, so it could change. If it does, the company shows
@@ -113,8 +122,9 @@ everything) but isn't documented for other apps, so it could change. If it does,
 
 **In `/admin` > Company feeds:**
 
-1. **Follow a company:** paste its careers-page link, add place keywords (for example
-   `india, pune, remote`) and press **Test** to see how many roles match. Then **Add company**.
+1. **Follow a company:** paste its careers page or board link, add place keywords (for example
+   `india, pune, remote`) and press **Find job board** (for a company page) or **Test** (for a
+   board link) to see how many roles match. Then **Add company**.
 2. **Suggested:** each time you open Admin, every followed board is checked (through `/api/feeds`,
    cached for 30 minutes). Roles in your places that you haven't posted or skipped are listed.
    - **Review & publish** opens the job form filled in from the board: title, company, location,
