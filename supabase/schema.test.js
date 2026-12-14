@@ -513,4 +513,57 @@ describe('the feed bot', () => {
     await as(ADMIN, () => db.query('update public.sources set auto_publish = false where id = $1', [source.id]));
     expect((await sourceRow()).auto_publish_since).toBeNull();
   });
+
+  describe('careers sites', () => {
+    const HOST = 'careers.siteco.com';
+    const key = n => `site:${HOST}:${String(n).padStart(16, '0')}`;
+    const pageRole = (n, extra = {}) => ({
+      key: key(n), title: `Site role ${n}`, location: 'Pune, India', url: `https://${HOST}/jobs/${n}00`, description: 'From the page', method: 'page', ...extra,
+    });
+    let site;
+
+    beforeAll(async () => {
+      site = (await as(ADMIN, () => db.query(
+        "insert into public.sources (ats, slug, url, company, places) values ('site', $1, $2, 'SiteCo', '{india}') returning *",
+        [HOST, `https://${HOST}/open-roles`],
+      ))).rows[0];
+    });
+
+    it('needs the careers page address, https only', async () => {
+      expect(site).toMatchObject({ ats: 'site', url: `https://${HOST}/open-roles`, site_seen: [] });
+      const add = url => as(ADMIN, () => db.query("insert into public.sources (ats, slug, url, company) values ('site', 'jobs.other.com', $1, 'Other')", [url]));
+      await expect(add(null)).rejects.toThrow(/sources_site_url_check/);
+      await expect(add('http://jobs.other.com/')).rejects.toThrow(/sources_url_check/);
+    });
+
+    it('gives the bot the page and the job pages it already knows', async () => {
+      await call(BOT, 'bot_save', [site.id, JSON.stringify([pageRole(1)]), [key(1), key(2), key(3)], true, null]);
+      await call(BOT, 'bot_site_seen', [site.id, [key(2), key(3), 'site:elsewhere.com:0000000000000001', `lever:botco:r1`]]);
+      expect((await db.query('select site_seen from public.sources where id = $1', [site.id])).rows[0].site_seen.sort()).toEqual([key(2), key(3)]);
+      const listed = (await call(BOT, 'bot_sources')).rows.find(s => s.id === site.id);
+      expect(listed).toMatchObject({ ats: 'site', slug: HOST, url: `https://${HOST}/open-roles` });
+      expect(listed.known).toEqual({ [key(1)]: `https://${HOST}/jobs/100`, [key(2)]: '', [key(3)]: '' });
+      expect((await call(BOT, 'bot_sources')).rows.find(s => s.id === source.id).known).toBeNull(); // boards: none
+      const saved = (await db.query('select method from public.feed_roles where feed_key = $1', [key(1)])).rows[0];
+      expect(saved.method).toBe('page');
+    });
+
+    it('only the bot remembers pages, and only for careers sites', async () => {
+      for (const user of [null, OTHER, ADMIN]) {
+        await expect(call(user, 'bot_site_seen', [site.id, [key(9)]])).rejects.toThrow(/feed bot|permission/);
+      }
+      await expect(call(BOT, 'bot_site_seen', [source.id, []])).rejects.toThrow(/Unknown careers site/);
+    });
+
+    it('never publishes roles read by page rules', async () => {
+      await as(ADMIN, () => db.query('update public.sources set auto_publish = true where id = $1', [site.id]));
+      await call(BOT, 'bot_save', [site.id, JSON.stringify([pageRole(5), pageRole(6, { method: 'jsonld', title: 'Site role 6' })]), [key(1), key(5), key(6)], true, null]);
+      expect((await call(BOT, 'bot_to_publish')).rows.map(r => r.feed_key)).toEqual([key(6)]);
+      await expect(call(BOT, 'bot_publish', [key(5), JSON.stringify({ ...jobRow, title: 'Site role 5' })])).rejects.toThrow(/not set to publish/);
+      const id = (await call(BOT, 'bot_publish', [key(6), JSON.stringify({ ...jobRow, title: 'Site role 6' })])).rows[0].bot_publish;
+      expect((await db.query('select feed_key from public.jobs where id = $1', [id])).rows[0].feed_key).toBe(key(6));
+      await expect(call(BOT, 'bot_save', [site.id, JSON.stringify([pageRole(7, { method: 'guess' })]), [key(7)], true, null]))
+        .resolves.toMatchObject({ rows: [{ bot_save: 0 }] }); // an unknown method is skipped like any malformed role
+    });
+  });
 });

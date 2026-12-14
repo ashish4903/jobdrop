@@ -73,8 +73,8 @@ async function checkHost(host, lookupImpl) {
   }
 }
 
-async function readCapped(res) {
-  if (!res.body?.getReader) return (await res.text()).slice(0, MAX_BYTES);
+export async function readCapped(res, max = MAX_BYTES) {
+  if (!res.body?.getReader) return (await res.text()).slice(0, max);
   const reader = res.body.getReader();
   const chunks = [];
   let size = 0;
@@ -83,12 +83,12 @@ async function readCapped(res) {
     if (done) break;
     chunks.push(value);
     size += value.length;
-    if (size >= MAX_BYTES) {
+    if (size >= max) {
       await reader.cancel().catch(() => {});
       break;
     }
   }
-  const bytes = new Uint8Array(Math.min(size, MAX_BYTES));
+  const bytes = new Uint8Array(Math.min(size, max));
   let at = 0;
   for (const c of chunks) {
     const part = c.subarray(0, bytes.length - at);

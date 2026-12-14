@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RETRY_MS } from '../../api/_lib/feeds.js';
 import { MAX_SAVED, harvest, jobFromRole, summary } from './harvest.js';
+import { keyOf, makeFetcher } from './site.js';
 
 RETRY_MS.value = 0;
 const NOW = new Date('2026-12-13T08:00:00Z');
@@ -93,6 +94,50 @@ describe('harvest', () => {
       apply_url: 'https://jobs.lever.co/acme/r1/apply', status: 'published',
     });
     expect(report.skipped).toEqual([{ title: 'x', company: 'Acme', why: expect.stringMatching(/title/i) }]);
+  });
+
+  it('reads careers sites: roles in your places are saved, the other pages remembered', async () => {
+    const SITE = { id: 's3', ats: 'site', slug: 'careers.acme.com', url: 'https://careers.acme.com/', company: 'Acme', places: ['india'], known: {} };
+    const k = id => keyOf('careers.acme.com', `https://careers.acme.com/jobs/${id}`);
+    const SITE_KNOWN = { ...SITE, known: { [k(104)]: '' } };
+    const page = (title, city) => `<html><head><script type="application/ld+json">${JSON.stringify({
+      '@type': 'JobPosting', title, datePosted: '2026-12-02', description: 'Build things.',
+      jobLocation: { address: { addressLocality: city, addressCountry: city === 'London' ? 'UK' : 'India' } },
+    })}</script></head><body></body></html>`;
+    const pages = {
+      '/': ['101', '102', '103', '104'].map(id => `<a href="/jobs/${id}">Job</a>`).join(''),
+      '/jobs/101': page('Analyst', 'Pune'), '/jobs/102': page('Designer', 'London'), '/jobs/103': '<html><h1>Our offices</h1></html>',
+    };
+    const fetchImpl = async url => {
+      const body = pages[new URL(url).pathname];
+      return new Response(body ?? '', { status: body === undefined ? 404 : 200, headers: { 'content-type': 'text/html' } });
+    };
+    const db = fakeDb({ sources: [SITE_KNOWN] });
+    db.save = db.save.bind(db);
+    db.siteSeen = vi.fn(async () => {});
+    const report = await harvest({ db, now: NOW, site: { fetcher: makeFetcher({ fetchImpl, gapMs: 0 }), renderer: null } });
+
+    const [saved] = db.saves;
+    expect(saved.roles.map(r => [r.title, r.method, r.location])).toEqual([['Analyst', 'jsonld', 'Pune, India']]);
+    expect(saved.roles[0]).not.toHaveProperty('places');
+    expect(saved.keys.sort()).toEqual([k(101), k(102), k(103), k(104)].sort());
+    expect(saved.complete).toBe(true);
+    // London (outside your places), the offices page (not a job) and the page known before.
+    expect(db.siteSeen).toHaveBeenCalledWith('s3', expect.arrayContaining([k(102), k(103), k(104)]));
+    expect(db.siteSeen.mock.calls[0][1]).toHaveLength(3);
+    expect(report.companies[0]).toMatchObject({ site: true, ok: true, saved: 1, total: 4 });
+    expect(summary(report)).toMatch(/1 new in your places · 4 job pages on the site · read 3 \(2 with job data, 0 by page rules\)/);
+  });
+
+  it('records why a careers site could not be read', async () => {
+    const SITE = { id: 's3', ats: 'site', slug: 'careers.acme.com', url: 'https://careers.acme.com/', company: 'Acme', places: [], known: {} };
+    const db = fakeDb({ sources: [SITE] });
+    db.save = db.save.bind(db);
+    db.siteSeen = vi.fn();
+    const fetchImpl = async () => new Response('', { status: 403 });
+    await harvest({ db, now: NOW, site: { fetcher: makeFetcher({ fetchImpl, gapMs: 0 }), renderer: null } });
+    expect(db.saves[0]).toMatchObject({ roles: [], complete: false, error: 'This site blocks automated visits.' });
+    expect(db.siteSeen).not.toHaveBeenCalled();
   });
 
   it('leaves a role for review when publishing is refused', async () => {

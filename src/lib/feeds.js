@@ -15,17 +15,40 @@ export function parsePlaces(input) {
   return [...new Set(list)];
 }
 
-/** Checks a new source before saving: -> { row, errors } */
-export function checkSource({ link, ats, slug, company, places }) {
+// A careers page's address for a 'site' source: https, a public host name of at most 60 characters.
+function sitePage(link) {
+  const text = String(link || '').trim();
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return null;
+    if (!/^[a-z0-9.-]+\.[a-z][a-z0-9-]*[a-z]$/.test(host) || !SLUG.test(host) || text.length > 2000) return null;
+    u.hash = '';
+    return { slug: host, url: u.href };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Checks a new source before saving: -> { row, errors }. With site: true the link is followed as the
+ * company's own careers page (read by the automatic runs) instead of a job board.
+ */
+export function checkSource({ link, ats, slug, company, places, site = false }) {
   const errors = {};
+  const companyName = String(company || '').trim();
+  const keywords = parsePlaces(places);
+  if (!companyName || companyName.length > 80) errors.company = 'Add the company name.';
+  if (!keywords) errors.places = 'Use up to 10 place names, separated by commas (letters only).';
+  if (site) {
+    const page = sitePage(link);
+    if (!page) errors.link = 'Paste the https:// link of the careers page (host name up to 60 characters).';
+    return { row: { ats: 'site', slug: page?.slug || '', url: page?.url || '', company: companyName, places: keywords || [] }, errors };
+  }
   const fromLink = link ? parseBoardLink(link) : null;
   const board = fromLink?.ats || ats;
   const name = fromLink?.slug || String(slug || '').trim();
   if (!BOARDS[board] || !SLUG.test(name)) errors.link = `Paste a link from ${BOARD_NAMES}, or a company careers page and tap Find job board.`;
-  const companyName = String(company || '').trim();
-  if (!companyName || companyName.length > 80) errors.company = 'Add the company name.';
-  const keywords = parsePlaces(places);
-  if (!keywords) errors.places = 'Use up to 10 place names, separated by commas (letters only).';
   return { row: { ats: board, slug: name, company: companyName, places: keywords || [] }, errors };
 }
 
