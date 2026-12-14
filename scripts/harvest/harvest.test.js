@@ -129,6 +129,25 @@ describe('harvest', () => {
     expect(summary(report)).toMatch(/1 new in your places · 4 job pages on the site · read 3 \(2 with job data, 0 by page rules\)/);
   });
 
+  it('passes the AI reader to careers sites and reports what it read', async () => {
+    const SITE = { id: 's3', ats: 'site', slug: 'careers.acme.com', url: 'https://careers.acme.com/', company: 'Acme', places: ['pune'], known: {} };
+    const fetchImpl = async () => new Response('<main><p>Openings: Store Manager, Pune.</p></main>', { status: 200, headers: { 'content-type': 'text/html' } });
+    const ai = {
+      configured: true,
+      available: true,
+      usage: { calls: 1, max: 150, used: { Gemini: 1 }, out: [], unreadable: 0, capped: false },
+      json: vi.fn(async () => ({ jobs: [], inline: [{ title: 'Store Manager', location: 'Pune' }] })),
+    };
+    const db = fakeDb({ sources: [SITE] });
+    db.save = db.save.bind(db);
+    db.siteSeen = vi.fn(async () => {});
+    const report = await harvest({ db, now: NOW, ai, site: { fetcher: makeFetcher({ fetchImpl, gapMs: 0 }), renderer: null } });
+    expect(db.saves[0].roles.map(r => [r.title, r.method, r.location])).toEqual([['Store Manager', 'ai', 'Pune']]);
+    const text = summary(report);
+    expect(text).toContain('1 listed on the page itself (found by AI)');
+    expect(text).toContain('AI requests: 1 (Gemini 1)');
+  });
+
   it('records why a careers site could not be read', async () => {
     const SITE = { id: 's3', ats: 'site', slug: 'careers.acme.com', url: 'https://careers.acme.com/', company: 'Acme', places: [], known: {} };
     const db = fakeDb({ sources: [SITE] });

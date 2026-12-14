@@ -296,6 +296,92 @@ describe('fetchSite', () => {
   });
 });
 
+describe('fetchSite with the AI reader', () => {
+  const SOURCE = { slug: 'careers.acme.com', url: 'https://careers.acme.com/', known: {} };
+  // A fake AI: listing questions get `list`, job page questions get `page`.
+  const fakeAi = ({ list = null, page = null, available = true } = {}) => ({
+    configured: true,
+    available,
+    json: vi.fn(async (system, user) => (user.startsWith('Careers page:') ? list : page)),
+  });
+  const TEAM = html(`<main><p>We are hiring. Operations Lead — Mumbai, India. Write to us.</p>
+    <a href="/team/backend-engineer">Backend Engineer</a><a href="/about">About</a><a href="https://other.com/x">Elsewhere</a></main>`);
+  const inlineKey = title => keyOf('careers.acme.com', `https://careers.acme.com/\n${title}`);
+
+  it('asks the AI only when the link rules find no job', async () => {
+    const { fetcher } = site({ '/': html('<a href="/jobs/101">Job 101</a>'), '/jobs/101': html('<h1>Job 101</h1>', ld(posting({ title: 'Job 101' }))) });
+    const ai = fakeAi();
+    const out = await fetchSite(SOURCE, { fetcher, ai, now: NOW, limits: FAST });
+    expect(out.roles.map(r => r.method)).toEqual(['jsonld']);
+    expect(ai.json).not.toHaveBeenCalled();
+  });
+
+  it('follows the job links the AI points at, and keeps openings listed on the page', async () => {
+    const { fetcher } = site({ '/': TEAM, '/team/backend-engineer': html('<h1>Backend Engineer</h1>', ld(posting())) });
+    const ai = fakeAi({ list: { jobs: [1, 2], inline: [{ title: 'Operations Lead', location: 'Mumbai, India', apply_link: 2 }] } });
+    const out = await fetchSite(SOURCE, { fetcher, ai, now: NOW, limits: FAST });
+    // Only links on the company's own site are offered, numbered.
+    expect(ai.json.mock.calls[0][1]).toContain('1 | Backend Engineer | https://careers.acme.com/team/backend-engineer');
+    expect(ai.json.mock.calls[0][1]).not.toContain('other.com');
+    expect(out.roles.map(r => [r.title, r.method, r.url])).toEqual([
+      ['Backend Engineer', 'jsonld', 'https://careers.acme.com/team/backend-engineer'],
+      ['Operations Lead', 'ai', 'https://careers.acme.com/'],
+    ]);
+    expect(out.roles[1]).toMatchObject({ key: inlineKey('operations lead'), location: 'Mumbai, India', apply_url: 'https://careers.acme.com/about' });
+    expect(out.stats).toMatchObject({ aiInline: 1, aiListing: true });
+    expect(out.complete).toBe(true);
+  });
+
+  it("reads a job page without job data with the AI, keeping the page's own words", async () => {
+    const JOB = html('<main><h1>Store Manager</h1><p>Our store in Nagpur needs a manager to run the floor team.</p><a href="/apply/9">Apply</a></main>');
+    const { fetcher } = site({ '/': html('<a href="/jobs/101">Store Manager</a>'), '/jobs/101': JOB });
+    const ai = fakeAi({ page: { is_job: true, title: 'Store Manager', location: 'Nagpur', employment_type: '', remote: false, apply_link: 1 } });
+    const out = await fetchSite(SOURCE, { fetcher, ai, now: NOW, limits: FAST });
+    expect(out.roles).toHaveLength(1);
+    expect(out.roles[0]).toMatchObject({
+      title: 'Store Manager', location: 'Nagpur', method: 'ai', apply_url: 'https://careers.acme.com/apply/9',
+      description: expect.stringContaining('needs a manager to run the floor team'),
+    });
+  });
+
+  it('leaves job pages for the next run when the AI is out', async () => {
+    const JOB = html('<main><h1>Store Manager</h1><p>Our store needs a manager.</p></main>');
+    const { fetcher } = site({ '/': html('<a href="/jobs/101">Store Manager</a>'), '/jobs/101': JOB });
+    const out = await fetchSite(SOURCE, { fetcher, ai: fakeAi({ available: false }), now: NOW, limits: FAST });
+    expect(out.roles).toEqual([]);
+    expect(out.notJobs).toEqual([]); // not marked as seen: read again next run
+    expect(out.keys).toHaveLength(1);
+
+    const run = fetchSite(SOURCE, { fetcher: site({ '/': TEAM }).fetcher, ai: fakeAi({ available: false }), now: NOW, limits: FAST });
+    await expect(run).rejects.toMatchObject({ code: 'none', message: expect.stringMatching(/AI reading was not available/) });
+  });
+
+  it('judges saved openings listed on the page only by the AI reading that page', async () => {
+    const known = { [inlineKey('operations lead')]: 'https://careers.acme.com/' };
+    const again = await fetchSite({ ...SOURCE, known }, {
+      fetcher: site({ '/': TEAM }).fetcher, ai: fakeAi({ list: { jobs: [], inline: [{ title: 'Operations Lead' }] } }), now: NOW, limits: FAST,
+    });
+    expect(again.roles).toEqual([]); // known: not saved twice
+    expect(again.keys).toEqual([inlineKey('operations lead')]);
+    expect(again.stats.gone).toBe(0);
+
+    const gone = await fetchSite({ ...SOURCE, known }, {
+      fetcher: site({ '/': TEAM, '/team/backend-engineer': html('<h1>Backend Engineer</h1>', ld(posting())) }).fetcher,
+      ai: fakeAi({ list: { jobs: [1], inline: [] } }), now: NOW, limits: FAST,
+    });
+    expect(gone.keys).not.toContain(inlineKey('operations lead'));
+    expect(gone.stats.gone).toBe(1);
+
+    // The link rules found jobs, so the AI didn't read the page: the saved opening stays.
+    const kept = await fetchSite({ ...SOURCE, known }, {
+      fetcher: site({ '/': html('<a href="/jobs/101">Job 101</a>'), '/jobs/101': html('', ld(posting())) }).fetcher,
+      ai: fakeAi(), now: NOW, limits: FAST,
+    });
+    expect(kept.keys).toContain(inlineKey('operations lead'));
+    expect(kept.stats.gone).toBe(0);
+  });
+});
+
 describe('makeFetcher', () => {
   it('waits between requests to one host', async () => {
     const fetchImpl = vi.fn(async () => new Response('', { status: 404, headers: { 'content-type': 'text/html' } }));

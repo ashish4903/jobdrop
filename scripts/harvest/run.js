@@ -1,9 +1,11 @@
 // Entry point for the scheduled GitHub Action (.github/workflows/harvest.yml).
 // Signs in to Supabase as the feed bot (a normal user listed in public.bots, never the service key)
 // and runs harvest() with the bot's database calls. Needs SUPABASE_URL, SUPABASE_KEY (the public
-// publishable key), BOT_EMAIL and BOT_PASSWORD in the environment.
+// publishable key), BOT_EMAIL and BOT_PASSWORD in the environment. GEMINI_API_KEY and GROQ_API_KEY
+// (both optional, free) turn on the AI reader for careers pages the rules can't read.
 import { appendFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
+import { makeAi, providersFromEnv } from './ai.js';
 import { harvest, summary } from './harvest.js';
 
 const need = name => {
@@ -41,7 +43,9 @@ const db = {
 };
 
 try {
-  const report = await harvest({ db, log: line => console.log(line) });
+  const log = line => console.log(line);
+  const ai = makeAi({ providers: providersFromEnv(process.env), log });
+  const report = await harvest({ db, log, ai });
   const text = summary(report);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);

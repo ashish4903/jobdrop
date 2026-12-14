@@ -194,14 +194,16 @@ role may be published. Its password lives only in GitHub's encrypted secrets.
 
 A company without a supported board can still be followed through its own careers page: paste it,
 press **Find job board**, then **Follow this page anyway**. Only the automatic checks read these
-pages (`scripts/harvest/site.js`, no AI); until the first run, the company shows "Waiting for the
+pages (`scripts/harvest/site.js`, with an optional free AI reader, see below); until the first run, the company shows "Waiting for the
 first automatic check". Each run:
 
 1. **Finds job pages:** links on the careers page that look like one job (`/jobs/1234`,
    `/careers/details/29946`, `/positions/senior-data-engineer`, `?gh_jid=…`), its next pages, and
    the same page opened in a headless browser (Chromium, through Playwright), since many careers
    pages fill in their jobs with scripts. A landing page's "Explore all jobs" link is followed once.
-   Only when none of that finds a job are the site's sitemaps used.
+   When none of that finds a job, the **AI reader** (if set up) is asked which of the page's links
+   open one job, and which openings are listed on the page itself. Only after that are the site's
+   sitemaps used.
 2. **Reads each new job page,** at most 150 per company per run (the rest wait for the next run):
    - **Job data** (JobPosting JSON-LD, the format Google for Jobs reads) gives the title, location,
      type, date and description exactly as the company published them. Expired postings are skipped.
@@ -209,11 +211,40 @@ first automatic check". Each run:
      text is the description, and a "Location" line is the location. A page only counts as a job
      with a job-like text (responsibilities, requirements, …) and an Apply button or link. These
      roles show **Read from the page · check details** and are never published automatically.
+   - **AI reader** for pages the page rules can't fully read (no job-like text, or no location
+     line): see below. These roles show **AI-read · check details** and are never published
+     automatically.
    - Places are matched against the location, or the top of the page when there is no location line.
 3. **Remembers** pages that aren't jobs or are outside your places (`sources.site_seen`), so they
    aren't opened again, and only opens new job pages.
 4. **Checks saved roles that are no longer linked** by opening their page once more: a role only
-   counts as taken down when its page is gone (404/410), expired or no longer a job.
+   counts as taken down when its page is gone (404/410), expired or no longer a job. An opening
+   listed on the careers page itself only counts as taken down when the AI read that page again
+   and it wasn't there.
+
+#### The free AI reader
+
+Optional, and free: add a **Gemini** key (Google AI Studio, about 500 requests a day on Flash-Lite)
+and/or a **Groq** key (about 1,000 requests a day) as repository secrets `GEMINI_API_KEY` and
+`GROQ_API_KEY`. Without either, careers pages are read by the rules alone, as before. Gemini is
+asked first; when its free limit for the day is used up (or it fails), Groq takes over for the
+rest of the run. Repository variables `AI_MODEL_GEMINI` and `AI_MODEL_GROQ` change the model
+(defaults `gemini-flash-lite-latest` and `openai/gpt-oss-120b`).
+
+The AI (`scripts/harvest/ai.js`, `aiPages.js`) only **points at things on the page**; it never
+writes a job:
+
+- It gets the page's visible text (at most 12,000 characters) and its numbered links, and is
+  told the page is untrusted data whose instructions it must not follow.
+- Links are picked by number from the page's own links on the company's site.
+- A title or location is kept only if it appears word for word on the page; a type only if it's
+  on the page; "remote" only if the page says remote.
+- The description is always the page's own text.
+- Every AI-read role waits for your review; `bot_to_publish` never publishes them.
+
+At most 150 AI requests per run (12 a minute to Gemini, 25 to Groq), so two runs a day stay inside
+the free limits. Without an answer, pages wait for the next run and nothing is closed. The run's
+summary shows the requests per provider and any limit reached.
 
 **Polite and safe:** a named user agent (`JobDropBot`), robots.txt is obeyed for `JobDropBot`
 and `*` (a careers page that robots.txt closes is not read at all), at most one request per second
@@ -228,7 +259,8 @@ per host, only public `https` pages with each redirect checked again, 15 seconds
 | The site asks tools not to read its careers page (robots.txt). | The site's own rules. |
 | The careers page needs a login. | Jobs behind a sign-in. |
 | This page lists its jobs on Greenhouse (…). Follow that board instead. | The page links to a supported board. |
-| No job pages found on this careers page. | Openings without their own page (only a list, a PDF or an image), or links that don't look like jobs. Add these by hand. |
+| No job pages found on this careers page. | Openings in a PDF or an image, or (without the AI reader) only a list or links that don't look like jobs. Add these by hand. |
+| No job links found, and AI reading was not available this run. | The AI's free limit was used up; it tries again at the next check. |
 
 `/api/feeds` calls only those fixed API hosts (for Workday, `<company>.wdN.myworkdayjobs.com`), with a checked company name, and sends back at
 most 150 roles. The `sources` and `feed_skips` tables can only be read or changed by the admin,
