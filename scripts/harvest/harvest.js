@@ -6,6 +6,7 @@ import { FeedError, fetchFeed, inPlaces } from '../../api/_lib/feeds.js';
 import { formFromRole } from '../../src/lib/feeds.js';
 import { checkForm } from '../../src/lib/jobForm.js';
 import { today } from '../../src/lib/jobs.js';
+import { aiSummary } from './ai.js';
 import { fetchSite, makeFetcher, makeRenderer } from './site.js';
 
 export const MAX_SAVED = 500; // roles in your places kept per company
@@ -29,9 +30,10 @@ const wanted = (r, places) => inPlaces(r, places);
 /**
  * site: options for careers sites, for tests: { fetcher, renderer, limits }. By default pages are
  * fetched politely with fetchImpl and scripted pages open in headless Chromium when it's installed.
+ * ai: the free AI reader from ai.js (makeAi), or null to read careers pages by rules only.
  */
-export async function harvest({ db, fetchImpl = fetch, now = new Date(), log = () => {}, site = {} }) {
-  const report = { companies: [], published: [], skipped: [], closed: 0 };
+export async function harvest({ db, fetchImpl = fetch, now = new Date(), log = () => {}, site = {}, ai = null }) {
+  const report = { companies: [], published: [], skipped: [], closed: 0, ai };
   const sources = await db.sources();
   const byId = new Map(sources.map(s => [s.id, s]));
   const fetcher = site.fetcher || makeFetcher({ fetchImpl });
@@ -46,7 +48,7 @@ export async function harvest({ db, fetchImpl = fetch, now = new Date(), log = (
         let complete;
         let stats = null;
         if (source.ats === 'site') {
-          const read = await fetchSite(source, { fetcher, renderer, now, limits: site.limits });
+          const read = await fetchSite(source, { fetcher, renderer, ai, now, limits: site.limits });
           ({ roles, keys, complete, stats } = read);
           // Remember pages that aren't roles to save, so the next runs don't open them again.
           const outside = roles.filter(r => !wanted(r, source.places)).map(r => r.key);
@@ -112,7 +114,8 @@ export function summary(report) {
     const s = c.stats;
     const result = !c.ok ? `Failed: ${c.error}`
       : s ? `${c.saved} new in your places · ${c.total} job pages on the site · read ${s.read} (${s.jsonld} with job data, `
-        + `${s.page} by page rules${s.rendered ? `, ${s.rendered} in the browser` : ''})${s.waiting ? ` · ${s.waiting} left for the next run` : ''}`
+        + `${s.page} by page rules${s.ai ? `, ${s.ai} by AI` : ''}${s.rendered ? `, ${s.rendered} in the browser` : ''})`
+        + `${s.aiInline ? ` · ${s.aiInline} listed on the page itself (found by AI)` : ''}${s.waiting ? ` · ${s.waiting} left for the next run` : ''}`
         + `${s.gone ? ` · ${s.gone} taken down` : ''}${c.complete ? '' : ' (partial list)'}`
       : `${c.saved} in your places of ${c.total} on the board${c.complete ? '' : ' (partial list)'}`;
     lines.push(`| ${cell(c.company)} | ${cell(result)} |`);
@@ -124,6 +127,8 @@ export function summary(report) {
     lines.push('', `Left for review: ${report.skipped.length}`);
     for (const s of report.skipped) lines.push(`- ${cell(s.title)} at ${cell(s.company)}: ${cell(s.why)}`);
   }
-  lines.push('', `Closed (taken down by the company): ${report.closed}`, '');
+  lines.push('', `Closed (taken down by the company): ${report.closed}`);
+  if (report.companies.some(c => c.site)) lines.push('', aiSummary(report.ai));
+  lines.push('');
   return lines.join('\n');
 }

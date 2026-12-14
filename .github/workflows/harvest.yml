@@ -37,4 +37,9 @@ jobs:
           SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           BOT_EMAIL: ${{ secrets.JOBDROP_BOT_EMAIL }}
           BOT_PASSWORD: ${{ secrets.JOBDROP_BOT_PASSWORD }}
+          # Optional free AI for careers pages the rules can't read (scripts/harvest/ai.js).
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          AI_MODEL_GEMINI: ${{ vars.AI_MODEL_GEMINI }}
+          AI_MODEL_GROQ: ${{ vars.AI_MODEL_GROQ }}
         run: node scripts/harvest/run.js

@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { DESCRIPTION_MAX, FeedError, htmlToText } from '../../api/_lib/feeds.js';
 import { checkPageUrl, readCapped } from '../../api/_lib/detect.js';
 import { BOARDS, findBoards } from '../../src/lib/boards.js';
+import { aiJobPage, aiListing, norm } from './aiPages.js';
 
 export const AGENT = 'jobdropbot';
 export const USER_AGENT = 'Mozilla/5.0 (compatible; JobDropBot/1.0; +https://jobdrop-rho.vercel.app)';
@@ -405,6 +406,15 @@ const APPLY = /^(apply|apply now|apply (for|to) this (job|role|position|opening)
 const strip = (html, tags) => tags.reduce((s, t) => s.replace(new RegExp(`<${t}\\b[\\s\\S]*?<\\/${t}>`, 'gi'), ' '), html);
 const firstMatch = (html, re) => re.exec(html)?.[1] || '';
 
+/** A page's own main text: <main>, <article> or <body>, without menus, header, footer and forms. */
+export function mainText(html, max = DESCRIPTION_MAX) {
+  const body = firstMatch(html, /<main\b[^>]*>([\s\S]*?)<\/main>/i) || firstMatch(html, /<article\b[^>]*>([\s\S]*?)<\/article>/i)
+    || firstMatch(html, /<body\b[^>]*>([\s\S]*?)<\/body>/i) || html;
+  const main = strip(body, ['script', 'style', 'noscript', 'svg', 'nav', 'header', 'footer', 'aside', 'form'])
+    .replace(/<\/(dt|dd|th|td|label)>/gi, '</$1>\n'); // "Location" / "Pune" pairs on their own lines
+  return htmlToText(main, max);
+}
+
 /**
  * A job page without job data -> a role from page rules, or null if it doesn't look like one job.
  * Title: the main heading. Description: the page's own main text. Location: a "Location:" line.
@@ -416,11 +426,7 @@ export function pageRole(html, pageUrl) {
   const title = heading || clean(htmlToText(og, 300)).split(/\s+[|–—-]\s+/)[0];
   if (!title || title.length < 3 || title.length > 120 || GENERIC_TITLE.test(title)) return null;
 
-  const body = firstMatch(html, /<main\b[^>]*>([\s\S]*?)<\/main>/i) || firstMatch(html, /<article\b[^>]*>([\s\S]*?)<\/article>/i)
-    || firstMatch(html, /<body\b[^>]*>([\s\S]*?)<\/body>/i) || html;
-  const main = strip(body, ['script', 'style', 'noscript', 'svg', 'nav', 'header', 'footer', 'aside', 'form'])
-    .replace(/<\/(dt|dd|th|td|label)>/gi, '</$1>\n'); // "Location" / "Pune" pairs on their own lines
-  const description = htmlToText(main, DESCRIPTION_MAX);
+  const description = mainText(html);
   if (description.length < 300 || JOB_SIGNS.filter(re => re.test(description)).length < 3) return null;
   // A job page has an Apply button or link; an article about working there doesn't.
   const applyLink = linksIn(html, pageUrl).find(l => APPLY.test(l.text) || /\/apply(\/|$|\?)/i.test(new URL(l.url).pathname));
@@ -490,14 +496,14 @@ async function sitemapLinks(fetcher, careers, site, limits) {
  * Reads one careers site. source: { slug, url, known: { key: url or '' } }.
  * -> { roles, keys, complete, notJobs, stats }. Throws FeedError when the careers page can't be read.
  */
-export async function fetchSite(source, { fetcher, renderer = null, now = new Date(), limits = LIMITS }) {
+export async function fetchSite(source, { fetcher, renderer = null, ai = null, now = new Date(), limits = LIMITS }) {
   const started = Date.now();
   const outOfTime = () => Date.now() - started > limits.budgetMs;
   const careers = checkPageUrl(source.url);
   const listing = normUrl(careers.href);
   const known = new Map(Object.entries(source.known || {}));
   const found = new Map(); // job page address -> JobPosting from the careers page, if it had one
-  const stats = { found: 0, read: 0, jsonld: 0, page: 0, rendered: 0, waiting: 0, gone: 0, sitemap: false };
+  const stats = { found: 0, read: 0, jsonld: 0, page: 0, ai: 0, aiInline: 0, rendered: 0, waiting: 0, gone: 0, sitemap: false, aiListing: false };
 
   const first = await fetcher.get(listing);
   if (first.robots) throw new FeedError(403, 'The site asks tools not to read its careers page (robots.txt).', 'robots');
@@ -526,8 +532,10 @@ export async function fetchSite(source, { fetcher, renderer = null, now = new Da
   // many careers pages fill in their jobs with scripts.
   let complete = true;
   let renders = 0;
+  let listPage = { html: first.body, url: first.url }; // the fullest list page, for the AI
   const readList = async page => {
     collect(page.body, page.url);
+    listPage = { html: page.body, url: page.url };
     let next = nextPage(page.body, page.url, site);
     while (next && !listings.has(next)) {
       if (listings.size > limits.listPages) {
@@ -549,6 +557,7 @@ export async function fetchSite(source, { fetcher, renderer = null, now = new Da
       if (r) {
         stats.rendered += 1;
         collect(r.html, r.url);
+        listPage = { html: r.html, url: r.url };
       }
     }
   };
@@ -564,9 +573,30 @@ export async function fetchSite(source, { fetcher, renderer = null, now = new Da
     }
   }
 
+  // Still nothing the link rules recognise: the AI says which links open one job, and which
+  // openings are listed on the page itself (checked against the page, see aiPages.js).
+  const inlineRoles = [];
+  let aiListingFailed = false;
+  if (!found.size && ai?.configured) {
+    const seenLinks = new Set();
+    const links = linksIn(listPage.html, listPage.url)
+      .filter(l => sameSite(l.url, site) && !listings.has(l.url) && !seenLinks.has(l.url) && seenLinks.add(l.url));
+    const answer = ai.available ? await aiListing(ai, { text: mainText(listPage.html, 20000), links, pageUrl: listPage.url }) : null;
+    if (!answer) {
+      aiListingFailed = true;
+      complete = false;
+    } else {
+      stats.aiListing = true;
+      for (const url of answer.jobs) if (!listings.has(url)) add(url);
+      const listUrl = normUrl(listPage.url);
+      listings.add(listUrl); // so the recheck below knows inline roles by their address
+      for (const j of answer.inline) inlineRoles.push({ ...j, url: listUrl, key: keyOf(source.slug, `${listUrl}\n${norm(j.title)}`) });
+    }
+  }
+
   // No job links on the pages at all: the site's sitemaps (they can hold old pages too, so they
   // are only used when the careers page itself shows nothing).
-  if (!found.size) {
+  if (!found.size && !inlineRoles.length) {
     for (const url of await sitemapLinks(fetcher, careers, site, limits)) {
       const tidy = normUrl(url, careers.href);
       if (isJob(tidy)) add(tidy);
@@ -574,12 +604,13 @@ export async function fetchSite(source, { fetcher, renderer = null, now = new Da
     stats.sitemap = found.size > 0;
   }
 
-  if (!found.size) {
+  if (!found.size && !inlineRoles.length) {
     const board = pages.flatMap(findBoards)[0];
     if (board) throw new FeedError(422, `This page lists its jobs on ${BOARDS[board.ats]} (${board.slug}). Follow that board instead.`, 'board');
+    if (aiListingFailed) throw new FeedError(503, 'No job links found, and AI reading was not available this run. It will try again at the next check.', 'none');
     throw new FeedError(404, 'No job pages found on this careers page. If it has openings, add them by hand.', 'none');
   }
-  stats.found = found.size;
+  stats.found = found.size + inlineRoles.length;
 
   // Read one job page -> { role } | { notJob } | { blocked } | {} (couldn't tell; try next run)
   const read = async (url, inline) => {
@@ -604,8 +635,28 @@ export async function fetchSite(source, { fetcher, renderer = null, now = new Da
       if (role?.expired) return { notJob: true };
       if (role) return { role };
     }
-    const role = pageRole(html, url);
-    return role ? { role } : { notJob: true };
+    const rule = pageRole(html, url);
+    // Page rules that found a job and its location are enough; otherwise the AI reads the page.
+    if (rule?.location || !ai?.configured) return rule ? { role: rule } : { notJob: true };
+    const text = mainText(html);
+    const got = ai.available ? await aiJobPage(ai, { text, links: linksIn(html, url), pageUrl: url }) : null;
+    if (!got) return rule ? { role: rule } : {}; // no AI this run: try this page again next run
+    if (got.notJob) return rule ? { role: rule } : { notJob: true };
+    return {
+      role: {
+        title: got.title,
+        company: '',
+        location: got.location,
+        places: clean(`${got.location} · ${text.slice(0, 300)}`).toLowerCase(),
+        remote: got.remote,
+        type: got.type,
+        url,
+        apply_url: got.apply_url,
+        posted: '',
+        description: text, // the page's own words, never the AI's
+        method: 'ai',
+      },
+    };
   };
 
   const roles = [];
@@ -630,10 +681,28 @@ export async function fetchSite(source, { fetcher, renderer = null, now = new Da
     }
   }
 
+  // Openings listed on the careers page itself (no page of their own), as the AI read them.
+  for (const r of inlineRoles) {
+    keys.add(r.key);
+    if (known.has(r.key)) continue;
+    stats.aiInline += 1;
+    roles.push({
+      key: r.key, title: r.title, company: '', location: r.location, places: [r.location, r.title].filter(Boolean).join(' · ').toLowerCase(),
+      remote: /\bremote\b/i.test(`${r.title} ${r.location}`), type: '', url: r.url, apply_url: r.apply_url, posted: '',
+      description: '', method: 'ai',
+    });
+  }
+
   // Saved roles no longer linked: gone only if their page is gone or no longer a job.
   let rechecked = 0;
   for (const [key, url] of known) {
     if (!url || keys.has(key)) continue;
+    if (listings.has(url)) {
+      // An opening listed on the careers page itself: gone only if the AI read the page and it wasn't there.
+      if (stats.aiListing) stats.gone += 1;
+      else keys.add(key);
+      continue;
+    }
     if (rechecked >= limits.recheck || outOfTime()) {
       keys.add(key); // not checked this time: still counts as listed
       continue;
