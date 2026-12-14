@@ -41,5 +41,6 @@
 - Larger tap target for the logo link.
 
 ### Fixed
+- Careers pages whose job data gives the country as a code (`IN`, `IND`, `GB`) now show the country name, so the place `india` matches them (Rapid7 lists roles as "Pune, MH, IN").
 - Quick filter chips (Fresher-friendly, Remote, …) and field chips: the emoji and label now sit on one centred line on every phone, and quick chips have a solid fill instead of showing the hill edge through them. The hero pills all share one height and text line.
 - The paste helper now files SRE, cloud, mobile and security roles under Software.
