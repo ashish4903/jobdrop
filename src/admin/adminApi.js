@@ -145,7 +145,7 @@ export async function usage() {
 }
 
 // ---------- Company career feeds ----------
-const SOURCE_FIELDS = 'id,ats,slug,company,places,active,created_at,auto_publish,auto_publish_since,'
+const SOURCE_FIELDS = 'id,ats,slug,url,company,places,active,created_at,auto_publish,auto_publish_since,'
   + 'last_run_at,last_ok,last_complete,last_count,last_total,last_error';
 // Roles saved by the automatic runs, without descriptions (loaded one at a time when publishing).
 const FEED_ROLE_FIELDS = 'feed_key,source_id,title,company,location,remote,type,url,apply_url,posted,method,missed';

@@ -411,8 +411,8 @@ revoke all on function public.job_vote_counts() from public;
 grant execute on function public.job_vote_counts() to authenticated;
 
 -- ---------- Company career feeds (admin only) ----------
--- Companies whose public job boards (Greenhouse, Lever, Ashby, SmartRecruiters, CareerPuck, Workday) the
--- admin follows. The site only suggests roles from them; the admin still reviews and publishes each one.
+-- Companies whose public job boards (Greenhouse, Lever, Ashby, SmartRecruiters, CareerPuck, Workday) or
+-- own careers pages ('site', read by the automatic runs only) the admin follows. The site only suggests roles from them; the admin still reviews and publishes each one.
 create table if not exists public.sources (
   id uuid primary key default gen_random_uuid(),
   ats text not null,
@@ -437,14 +437,27 @@ alter table public.jobs add column if not exists feed_key text;
 -- Which boards are allowed. Named, and dropped first, so a new board only needs these lines re-run.
 alter table public.sources drop constraint if exists sources_ats_check;
 alter table public.sources add constraint sources_ats_check
-  check (ats in ('greenhouse', 'lever', 'ashby', 'smartrecruiters', 'careerpuck', 'workday'));
+  check (ats in ('greenhouse', 'lever', 'ashby', 'smartrecruiters', 'careerpuck', 'workday', 'site'));
 alter table public.feed_skips drop constraint if exists feed_skips_feed_key_check;
 alter table public.feed_skips add constraint feed_skips_feed_key_check
-  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
+  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday|site):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
 alter table public.jobs drop constraint if exists jobs_feed_key_check;
 alter table public.jobs add constraint jobs_feed_key_check
-  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
+  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday|site):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
 create unique index if not exists jobs_feed_key_unique on public.jobs (feed_key);
+
+-- A company's own careers page ('site'): its address, with the host as the slug.
+alter table public.sources add column if not exists url text;
+alter table public.sources drop constraint if exists sources_url_check;
+alter table public.sources add constraint sources_url_check
+  check (url ~ '^https://[^\s]+$' and char_length(url) <= 2000);
+alter table public.sources drop constraint if exists sources_site_url_check;
+alter table public.sources add constraint sources_site_url_check check (ats <> 'site' or url is not null);
+-- Job pages on a careers site already read that aren't roles to save (not a job, or outside your
+-- places), so the runs don't open them again. Kept by the bot through bot_site_seen().
+alter table public.sources add column if not exists site_seen text[] not null default '{}';
+alter table public.sources drop constraint if exists sources_site_seen_check;
+alter table public.sources add constraint sources_site_seen_check check (cardinality(site_seen) <= 5000);
 
 alter table public.sources enable row level security;
 alter table public.feed_skips enable row level security;
@@ -538,15 +551,20 @@ create table if not exists public.feed_roles (
   apply_url   text check (apply_url ~ '^https://[^\s]+$' and char_length(apply_url) <= 2000),
   posted      date,
   description text not null default '' check (char_length(description) <= 8000),
-  method      text not null default 'api' check (method in ('api', 'jsonld', 'ai')),
+  method      text not null default 'api',
   first_seen  timestamptz not null default now(),
   last_seen   timestamptz not null default now(),
   missed      integer not null default 0
 );
 create index if not exists feed_roles_source_idx on public.feed_roles (source_id);
+-- How a role was read: a job board's API, a careers page's job data (JSON-LD, the Google for Jobs
+-- format), page rules (heading and text of a page without job data), or AI. Only api and jsonld
+-- roles can publish themselves.
+alter table public.feed_roles drop constraint if exists feed_roles_method_check;
+alter table public.feed_roles add constraint feed_roles_method_check check (method in ('api', 'jsonld', 'page', 'ai'));
 alter table public.feed_roles drop constraint if exists feed_roles_feed_key_check;
 alter table public.feed_roles add constraint feed_roles_feed_key_check
-  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
+  check (feed_key ~ '^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday|site):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$');
 
 alter table public.feed_roles enable row level security;
 drop policy if exists "Admins read feed roles" on public.feed_roles;
@@ -571,9 +589,11 @@ end;
 $$;
 revoke all on function public.bot_check() from public, anon;
 
--- The companies to check.
-create or replace function public.bot_sources()
-returns table (id uuid, ats text, slug text, company text, places text[])
+-- The companies to check. For careers sites also the page address, and every job page the runs
+-- already know (saved roles with their address, and pages seen before with ''), so only new ones are read.
+drop function if exists public.bot_sources();
+create function public.bot_sources()
+returns table (id uuid, ats text, slug text, company text, places text[], url text, known jsonb)
 language plpgsql
 stable
 security definer
@@ -581,7 +601,13 @@ set search_path = ''
 as $$
 begin
   perform public.bot_check();
-  return query select s.id, s.ats, s.slug, s.company, s.places from public.sources s where s.active order by s.company;
+  return query
+    select s.id, s.ats, s.slug, s.company, s.places, s.url,
+      case when s.ats = 'site' then
+        coalesce((select jsonb_object_agg(k, '') from unnest(s.site_seen) k), '{}'::jsonb)
+        || coalesce((select jsonb_object_agg(f.feed_key, f.url) from public.feed_roles f where f.source_id = s.id), '{}'::jsonb)
+      end
+    from public.sources s where s.active order by s.company;
 end;
 $$;
 
@@ -654,7 +680,8 @@ end;
 $$;
 
 -- Roles that publish themselves: from companies switched to auto-publish, first seen after it was
--- switched on, still listed, not read by AI, and not already posted or skipped.
+-- switched on, still listed, read from an API or job data (not page rules or AI), and not already
+-- posted or skipped.
 create or replace function public.bot_to_publish()
 returns setof public.feed_roles
 language plpgsql
@@ -667,7 +694,7 @@ begin
   return query
     select f.* from public.feed_roles f join public.sources s on s.id = f.source_id
     where s.active and s.auto_publish and f.first_seen >= s.auto_publish_since
-      and f.missed = 0 and f.method <> 'ai'
+      and f.missed = 0 and f.method in ('api', 'jsonld')
       and not exists (select 1 from public.feed_skips k where k.feed_key = f.feed_key)
       and not exists (select 1 from public.jobs j where j.feed_key = f.feed_key)
     order by f.first_seen
@@ -722,12 +749,39 @@ begin
 end;
 $$;
 
+-- Remembers a careers site's job pages that were read but aren't saved roles (at most 5000).
+create or replace function public.bot_site_seen(p_source uuid, p_keys text[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  prefix text;
+begin
+  perform public.bot_check();
+  select 'site:' || s.slug || ':' into prefix from public.sources s where s.id = p_source and s.ats = 'site';
+  if prefix is null then
+    raise exception 'Unknown careers site.';
+  end if;
+  if cardinality(p_keys) > 5000 then
+    raise exception 'Too many pages.';
+  end if;
+  update public.sources set site_seen = coalesce(
+    array(select distinct k from unnest(p_keys) k where left(k, length(prefix)) = prefix and k ~ '^[A-Za-z0-9_.:-]{1,160}$'),
+    '{}')
+  where id = p_source;
+end;
+$$;
+
 revoke all on function public.bot_sources() from public, anon;
+revoke all on function public.bot_site_seen(uuid, text[]) from public, anon;
 revoke all on function public.bot_save(uuid, jsonb, text[], boolean, text) from public, anon;
 revoke all on function public.bot_to_publish() from public, anon;
 revoke all on function public.bot_publish(text, jsonb) from public, anon;
 revoke all on function public.bot_close_gone() from public, anon;
 grant execute on function public.bot_sources() to authenticated;
+grant execute on function public.bot_site_seen(uuid, text[]) to authenticated;
 grant execute on function public.bot_save(uuid, jsonb, text[], boolean, text) to authenticated;
 grant execute on function public.bot_to_publish() to authenticated;
 grant execute on function public.bot_publish(text, jsonb) to authenticated;

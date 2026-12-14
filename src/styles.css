@@ -867,7 +867,7 @@ h1, h2, h3 { color: var(--heading); }
 /* Company feeds (admin) */
 .admin-feeds .feed-sub { margin: 18px 0 8px; }
 .admin-feeds .feed-health { margin: 0 0 12px; }
-.admin-feeds .ai-badge { margin-left: 8px; vertical-align: 2px; background: var(--warn-bg); color: var(--warn-ink); white-space: nowrap; }
+.admin-feeds .ai-badge, .admin-feeds .page-badge { margin-left: 8px; vertical-align: 2px; background: var(--warn-bg); color: var(--warn-ink); white-space: nowrap; }
 .admin-feeds .auto-on { color: var(--mint-ink); font-weight: 600; }
 .feed-add { display: grid; gap: 12px; padding: 16px; margin-top: 10px; }
 .feed-add .note, .feed-add .form-error { margin: 0; }

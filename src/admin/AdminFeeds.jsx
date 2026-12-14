@@ -12,6 +12,11 @@ import {
 } from './adminApi.js';
 
 const PAGE = 20;
+const SOURCE_NAMES = { ...BOARDS, site: 'Careers page' };
+const BADGES = {
+  page: ['page-badge', 'Read from the page · check details', 'This page has no job data, so the title and text were taken from the page as it is. Check every detail.'],
+  ai: ['ai-badge', 'AI-read · check details', 'Read from the page by AI. Check every detail.'],
+};
 const RUNS_PAGE = 'https://github.com/ashish4903/jobdrop/actions/workflows/harvest.yml';
 const STALE_MS = 26 * 3600 * 1000; // the runs are 12 hours apart
 const EMPTY_NEW = { link: '', company: '', places: 'india, remote' };
@@ -30,18 +35,24 @@ function AddSource({ onAdded }) {
   const [test, setTest] = useState(null); // { state: 'loading' | 'ok' | 'error', text }
   const [saving, setSaving] = useState(false);
   const [choices, setChoices] = useState(null); // several boards found on one careers page
+  const [asPage, setAsPage] = useState(false); // follow the careers page itself (no board found)
+  const [canFollowPage, setCanFollowPage] = useState(false);
   const board = parseBoardLink(form.link);
-  const findFirst = !board && looksLikePage(form.link);
+  const findFirst = !board && looksLikePage(form.link) && !asPage;
 
   const set = key => e => {
     setForm(f => ({ ...f, [key]: e.target.value }));
     setErrors(errs => without(errs, key));
-    setTest(null);
-    setChoices(null);
+    if (key === 'link') {
+      setTest(null);
+      setChoices(null);
+      setAsPage(false);
+      setCanFollowPage(false);
+    }
   };
 
   const check = (values = form) => {
-    const out = checkSource(values);
+    const out = checkSource({ ...values, site: asPage });
     setErrors(out.errors);
     return out;
   };
@@ -79,11 +90,11 @@ function AddSource({ onAdded }) {
         setChoices(boards);
         return setTest({ state: 'ok', text: `Found ${boards.length} job boards on that page. Pick one:` });
       }
+      setCanFollowPage(true);
       setTest({
         state: 'error',
-        text: system
-          ? `This page uses ${system}, which JobDrop can't read yet. Add its jobs by hand instead.`
-          : `No ${BOARD_NAMES} board found on that page. Add its jobs by hand instead.`,
+        text: `${system ? `This page uses ${system}, which has no public job feed.` : `No ${BOARD_NAMES} board found on that page.`}`
+          + ' You can follow the page itself: the automatic checks then read its job pages.',
       });
     } catch (e) {
       setTest({ state: 'error', text: e.message });
@@ -99,6 +110,8 @@ function AddSource({ onAdded }) {
       onAdded(await addSource(row));
       setForm(EMPTY_NEW);
       setTest(null);
+      setAsPage(false);
+      setCanFollowPage(false);
     } catch (err) {
       setErrors({ link: err.message });
     } finally {
@@ -116,6 +129,20 @@ function AddSource({ onAdded }) {
           ? <small className="field-error">{errors.link}</small>
           : <small className="muted">{board ? `${BOARDS[board.ats]} · ${board.slug}` : `A company's careers page, or a link from ${BOARD_NAMES}.`}</small>}
       </label>
+      {canFollowPage && !asPage && (
+        <div className="row-actions">
+          <button type="button" className="button small ghost" onClick={() => {
+            setAsPage(true);
+            setTest({ state: 'ok', text: 'This careers page will be followed. Add the company name and tap Add company.' });
+          }}>Follow this page anyway</button>
+        </div>
+      )}
+      {asPage && (
+        <p className="muted small">
+          Read by the automatic checks (about 7 AM and 7 PM): job data on each job page where the site has it,
+          otherwise the page's heading and text, for you to check. Sites that block automated visits or need a login can't be read.
+        </p>
+      )}
       <label className={errors.company ? 'field has-error' : 'field'}>
         <span>Company name</span>
         <input value={form.company} onChange={set('company')} maxLength={80} />
@@ -139,9 +166,11 @@ function AddSource({ onAdded }) {
         </div>
       )}
       <div className="row-actions">
-        <button type="button" className="button small ghost" onClick={() => (findFirst ? findBoard() : runTest())} disabled={test?.state === 'loading'}>
-          {findFirst ? 'Find job board' : 'Test'}
-        </button>
+        {!asPage && (
+          <button type="button" className="button small ghost" onClick={() => (findFirst ? findBoard() : runTest())} disabled={test?.state === 'loading'}>
+            {findFirst ? 'Find job board' : 'Test'}
+          </button>
+        )}
         <button type="submit" className="button small" disabled={saving}>{saving ? 'Adding…' : 'Add company'}</button>
       </div>
     </form>
@@ -169,7 +198,8 @@ export default function AdminFeeds() {
       .then(data => alive.current && setResults(r => ({ ...r, [source.id]: { state: 'ok', data } })))
       .catch(e => alive.current && setResults(r => ({ ...r, [source.id]: { state: 'error', error: e.message } })));
   };
-  const live = s => s.active && !s.last_run_at;
+  // Careers pages (site) are only read by the automatic runs.
+  const live = s => s.active && !s.last_run_at && s.ats !== 'site';
 
   useEffect(() => {
     alive.current = true;
@@ -214,7 +244,8 @@ export default function AdminFeeds() {
   const autoPublish = source => {
     const on = !source.auto_publish;
     if (on && !window.confirm(`Publish new roles from ${source.company} automatically, without your review?\n\n`
-      + 'Only roles first seen from now on are published (not the ones waiting below), at the next automatic check.')) return;
+      + 'Only roles first seen from now on are published (not the ones waiting below), at the next automatic check.'
+      + (source.ats === 'site' ? '\n\nRoles read from a page without job data always wait for your review.' : ''))) return;
     act(source.id, async () => {
       const next = await setAutoPublish(source.id, on);
       setSources(list => list.map(s => (s.id === next.id ? next : s)));
@@ -245,7 +276,7 @@ export default function AdminFeeds() {
   };
   const added = source => {
     setSources(list => [...list, source].sort((a, b) => a.company.localeCompare(b.company)));
-    load(source);
+    if (live(source)) load(source);
   };
 
   // -> { text, bad }
@@ -257,6 +288,7 @@ export default function AdminFeeds() {
       if (source.last_ok === false) return { text: `${when}: ${source.last_error || 'the check failed.'}`, bad: true };
       return { text: `${when} · ${source.last_count ?? 0} in your places · ${fresh} new${source.last_complete ? '' : ' · partial list'}` };
     }
+    if (source.ats === 'site') return { text: 'Waiting for the first automatic check (about 7 AM or 7 PM), or run it now on GitHub.' };
     const r = results[source.id];
     if (!r || r.state === 'loading') return { text: 'Checking…' };
     if (r.state === 'error') return { text: `Couldn't load: ${r.error}`, bad: true };
@@ -317,7 +349,9 @@ export default function AdminFeeds() {
                 <div>
                   <p className="admin-title">
                     {role.title}
-                    {role.method === 'ai' && <span className="badge ai-badge" title="Read from the page by AI. Check every detail.">AI-read · check details</span>}
+                    {BADGES[role.method] && (
+                      <span className={`badge ${BADGES[role.method][0]}`} title={BADGES[role.method][2]}>{BADGES[role.method][1]}</span>
+                    )}
                   </p>
                   <p className="muted small">
                     {role.company}{role.location && ` · ${role.location}`}{role.remote && !/remote/i.test(role.location) ? ' · Remote' : ''}
@@ -345,8 +379,8 @@ export default function AdminFeeds() {
           <p className="admin-title feed-sub">Companies you follow</p>
           {sources.length === 0 && (
             <p className="muted small">
-              Follow companies that post on {BOARD_NAMES}, and their new roles in your places
-              show up here to review and publish.
+              Follow companies that post on {BOARD_NAMES}, or any company's careers page, and their new
+              roles in your places show up here to review and publish.
             </p>
           )}
           <ul className="admin-list">
@@ -355,7 +389,10 @@ export default function AdminFeeds() {
                 <div>
                   <p className="admin-title">{source.company}</p>
                   <p className="muted small">
-                    {BOARDS[source.ats]} · {source.slug}{source.places.length > 0 && ` · ${source.places.join(', ')}`}
+                    {source.ats === 'site' && source.url
+                      ? <a href={source.url} target="_blank" rel="noopener noreferrer nofollow">{SOURCE_NAMES.site} · {source.slug} ↗</a>
+                      : `${SOURCE_NAMES[source.ats] || source.ats} · ${source.slug}`}
+                    {source.places.length > 0 && ` · ${source.places.join(', ')}`}
                     {source.auto_publish && <> · <strong className="auto-on">Publishes automatically</strong></>}
                   </p>
                   <p className={status(source).bad ? 'small form-error' : 'small'}>{status(source).text}</p>

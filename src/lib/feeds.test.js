@@ -37,6 +37,15 @@ describe('new sources', () => {
     expect(row).toEqual({ ats: 'lever', slug: 'acme', company: 'Acme', places: ['india', 'remote'] });
   });
 
+  it('follows a careers page itself, with its host as the name', () => {
+    const { row, errors } = checkSource({ link: 'careers.acme.com/open-roles#top', company: 'Acme', places: 'india', site: true });
+    expect(errors).toEqual({});
+    expect(row).toEqual({ ats: 'site', slug: 'careers.acme.com', url: 'https://careers.acme.com/open-roles', company: 'Acme', places: ['india'] });
+    for (const link of ['http://acme.com/careers', 'https://127.0.0.1/jobs', 'https://localhost', `https://${'a'.repeat(61)}.com/`, '']) {
+      expect(checkSource({ link, company: 'Acme', places: '', site: true }).errors.link, link).toBeTruthy();
+    }
+  });
+
   it('explains what is wrong', () => {
     const { errors } = checkSource({ link: 'https://acme.example', company: '', places: 'pune;x' });
     expect(Object.keys(errors).sort()).toEqual(['company', 'link', 'places']);

@@ -34,6 +34,7 @@ const db = {
   sources: () => rpc('bot_sources'),
   save: (id, roles, keys, complete, error) =>
     rpc('bot_save', { p_source: id, p_roles: roles, p_keys: keys, p_complete: complete, p_error: error }),
+  siteSeen: (id, keys) => rpc('bot_site_seen', { p_source: id, p_keys: keys }),
   toPublish: () => rpc('bot_to_publish'),
   publish: (key, job) => rpc('bot_publish', { p_key: key, p_job: job }),
   closeGone: () => rpc('bot_close_gone'),

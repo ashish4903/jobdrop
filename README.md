@@ -92,7 +92,8 @@ form), optional details, and optionally their first name with a "Shared by" cred
 ## Company feeds
 
 Many companies list their openings on a hosted job board with a public API. JobDrop can follow
-those boards and suggest new roles for you to review. Nothing is posted automatically.
+those boards, or any careers page, and suggest new roles for you to review. Nothing is posted
+without your review unless you switch on **Auto-publish** for a company.
 
 **Supported boards** (the careers-page link tells you which one a company uses):
 
@@ -108,10 +109,9 @@ those boards and suggest new roles for you to review. Nothing is posted automati
 You don't need to find the board yourself: paste the company's own careers page (for example
 `acme.com/careers`) and press **Find job board**. `/api/detect` opens that page once and looks for
 links to these boards in it (pattern matching only, no AI). It names the hiring system when the page
-uses one JobDrop can't read, such as iCIMS, SuccessFactors, Taleo or Darwinbox. Some careers
-pages build their job list in the browser or block automated visits; for those, open any job and
-check the address, or add the jobs by hand. LinkedIn and Naukri can't be followed: they have no
-public feed.
+has no public job feed, such as iCIMS, SuccessFactors, Taleo or Darwinbox. When no board is found,
+**Follow this page anyway** follows the careers page itself (see "Any careers page" below).
+LinkedIn and Naukri can't be followed: their terms don't allow it.
 
 `/api/detect` only opens public `https` pages: no IP addresses or local names, nothing that
 resolves to a private address, at most 3 redirects (each checked again), 8 seconds and 2 MB. It
@@ -137,8 +137,8 @@ but no description, as with SmartRecruiters.
 2. **Suggested:** roles in your places that you haven't posted or skipped, saved by the automatic
    checks (below). A company the automatic checks haven't reached yet (just added, or before the
    checks are set up) is read live through `/api/feeds` (cached for 30 minutes) when you open Admin.
-   Roles marked **AI-read · check details** were read from a page by AI (coming in a later change):
-   check every field.
+   Roles marked **Read from the page · check details** come from a careers page without job data
+   (see below): check every field.
    - **Review & publish** opens the job form filled in from the board: title, company, location,
      apply link and description, plus a guess at the type, work mode, level and field. Check it
      and publish.
@@ -161,7 +161,8 @@ GitHub Actions is free for public repositories. For each active company it:
 2. saves the roles in your places, at most 500, in `feed_roles` for Suggested, and the keys of
    every role on the board. A company whose check fails keeps its roles and shows why;
 3. publishes roles of companies set to **Auto-publish**, but only roles first seen after it was
-   switched on (never the backlog), not read by AI, not skipped and not already posted. Each goes
+   switched on (never the backlog), read from a board or from job data (never by page rules), not
+   skipped and not already posted. Each goes
    through the same checks as the job form, or stays in Suggested;
 4. closes published jobs whose role was missing from **two complete** runs in a row. A partial
    or failed run never counts.
@@ -172,8 +173,8 @@ no run has happened for over 26 hours: GitHub pauses schedules in repositories w
 for 60 days, and **Run workflow** starts them again.
 
 **Security:** the run signs in as a separate **feed bot** user, never with the service key. The
-bot has no rights on any table. It can only call five functions in `supabase/schema.sql`
-(`bot_sources`, `bot_save`, `bot_to_publish`, `bot_publish`, `bot_close_gone`), each of which
+bot has no rights on any table. It can only call six functions in `supabase/schema.sql`
+(`bot_sources`, `bot_save`, `bot_site_seen`, `bot_to_publish`, `bot_publish`, `bot_close_gone`), each of which
 checks that the caller is the bot and does one narrow thing. `bot_publish` re-checks that the
 role may be published. Its password lives only in GitHub's encrypted secrets.
 
@@ -188,6 +189,46 @@ role may be published. Its password lives only in GitHub's encrypted secrets.
    - **Secrets:** `JOBDROP_BOT_EMAIL`, `JOBDROP_BOT_PASSWORD`
    - **Variables:** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (the public values the site uses)
 5. Actions → **Check company feeds** → **Run workflow**, then open Admin.
+
+### Any careers page
+
+A company without a supported board can still be followed through its own careers page: paste it,
+press **Find job board**, then **Follow this page anyway**. Only the automatic checks read these
+pages (`scripts/harvest/site.js`, no AI); until the first run, the company shows "Waiting for the
+first automatic check". Each run:
+
+1. **Finds job pages:** links on the careers page that look like one job (`/jobs/1234`,
+   `/careers/details/29946`, `/positions/senior-data-engineer`, `?gh_jid=…`), its next pages, and
+   the same page opened in a headless browser (Chromium, through Playwright), since many careers
+   pages fill in their jobs with scripts. A landing page's "Explore all jobs" link is followed once.
+   Only when none of that finds a job are the site's sitemaps used.
+2. **Reads each new job page,** at most 150 per company per run (the rest wait for the next run):
+   - **Job data** (JobPosting JSON-LD, the format Google for Jobs reads) gives the title, location,
+     type, date and description exactly as the company published them. Expired postings are skipped.
+   - **Page rules** for pages without job data: the main heading is the title, the page's own main
+     text is the description, and a "Location" line is the location. A page only counts as a job
+     with a job-like text (responsibilities, requirements, …) and an Apply button or link. These
+     roles show **Read from the page · check details** and are never published automatically.
+   - Places are matched against the location, or the top of the page when there is no location line.
+3. **Remembers** pages that aren't jobs or are outside your places (`sources.site_seen`), so they
+   aren't opened again, and only opens new job pages.
+4. **Checks saved roles that are no longer linked** by opening their page once more: a role only
+   counts as taken down when its page is gone (404/410), expired or no longer a job.
+
+**Polite and safe:** a named user agent (`JobDropBot`), robots.txt is obeyed for `JobDropBot`
+and `*` (a careers page that robots.txt closes is not read at all), at most one request per second
+per host, only public `https` pages with each redirect checked again, 15 seconds and 2 MB per page,
+60 seconds per page in the browser and 4 minutes per company.
+
+**What can't be read** (Admin shows why on the company's row):
+
+| Shown | Why |
+| --- | --- |
+| This site blocks automated visits. | A bot check (Cloudflare), or 403/429. JobDrop doesn't get round these. |
+| The site asks tools not to read its careers page (robots.txt). | The site's own rules. |
+| The careers page needs a login. | Jobs behind a sign-in. |
+| This page lists its jobs on Greenhouse (…). Follow that board instead. | The page links to a supported board. |
+| No job pages found on this careers page. | Openings without their own page (only a list, a PDF or an image), or links that don't look like jobs. Add these by hand. |
 
 `/api/feeds` calls only those fixed API hosts (for Workday, `<company>.wdN.myworkdayjobs.com`), with a checked company name, and sends back at
 most 150 roles. The `sources` and `feed_skips` tables can only be read or changed by the admin,

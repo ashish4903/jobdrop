@@ -1,6 +1,7 @@
 name: Check company feeds
 
-# Twice a day (about 7 AM and 7 PM in India) this reads every followed company's job board, saves new
+# Twice a day (about 7 AM and 7 PM in India) this reads every followed company's job board or careers
+# page (scripts/harvest/site.js, which obeys robots.txt and opens scripted pages in headless Chromium), saves new
 # roles in your places for review in /admin, publishes them for companies set to publish
 # automatically, and closes jobs the company has taken down. It signs in as the feed bot, a limited
 # user that can only call the bot_* functions in supabase/schema.sql. Run it by hand any time from
@@ -20,14 +21,16 @@ concurrency:
 jobs:
   harvest:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Install the headless browser (for careers pages built by scripts)
+        run: npx playwright install --with-deps chromium
       - name: Check every followed company
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}

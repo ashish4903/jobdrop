@@ -17,7 +17,7 @@ import JobForm from './JobForm.jsx';
 import Published from './Published.jsx';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const FEED_KEY = /^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$/;
+const FEED_KEY = /^(greenhouse|lever|ashby|smartrecruiters|careerpuck|workday|site):[A-Za-z0-9_.-]{1,60}:[A-Za-z0-9_-]{1,80}$/;
 
 function useNoIndex() {
   useEffect(() => {
