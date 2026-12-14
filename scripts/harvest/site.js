@@ -362,10 +362,25 @@ const day = value => {
   return value && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : '';
 };
 
+// Job data often gives the country as a code ("IN", "IND"); places like "india" need the name.
+const REGIONS = new Intl.DisplayNames(['en'], { type: 'region' });
+const ALPHA3 = { IND: 'IN', USA: 'US', GBR: 'GB', CAN: 'CA', AUS: 'AU', DEU: 'DE', FRA: 'FR', SGP: 'SG', ARE: 'AE', NLD: 'NL', IRL: 'IE', JPN: 'JP' };
+export function countryName(value) {
+  const v = clean(value);
+  const code = /^[A-Z]{3}$/.test(v) ? ALPHA3[v] : v;
+  if (!/^[A-Z]{2}$/.test(code || '')) return v;
+  try {
+    const name = REGIONS.of(code);
+    return name && name !== code ? name : v;
+  } catch {
+    return v;
+  }
+}
+
 function placeOf(loc) {
   const a = loc?.address ?? loc;
   if (typeof a === 'string') return clean(a);
-  const parts = [a?.addressLocality, a?.addressRegion, nameOf(a?.addressCountry)].map(clean).filter(Boolean);
+  const parts = [a?.addressLocality, a?.addressRegion, countryName(nameOf(a?.addressCountry))].map(clean).filter(Boolean);
   return [...new Set(parts)].join(', ') || nameOf(loc);
 }
 
@@ -376,7 +391,7 @@ export function postingRole(p, pageUrl, now = new Date()) {
   const until = new Date(String(p.validThrough || ''));
   if (p.validThrough && !Number.isNaN(until.getTime()) && until < now) return { expired: true };
   const places = [...new Set([].concat(p.jobLocation || []).map(placeOf).filter(Boolean))];
-  const anywhere = [].concat(p.applicantLocationRequirements || []).map(nameOf).filter(Boolean);
+  const anywhere = [].concat(p.applicantLocationRequirements || []).map(x => countryName(nameOf(x))).filter(Boolean);
   const remote = [].concat(p.jobLocationType || []).some(t => /telecommute/i.test(t)) || places.some(x => /remote/i.test(x));
   const location = (places.join(' · ') || (remote ? ['Remote', ...anywhere].join(', ') : '')).slice(0, 200);
   return {

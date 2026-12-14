@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import {
-  LIMITS, fetchSite, isJobLink, jobPostings, keyOf, linksIn, makeFetcher, nextPage, normUrl, pageRole, parseRobots,
+  LIMITS, countryName, fetchSite, isJobLink, jobPostings, keyOf, linksIn, makeFetcher, nextPage, normUrl, pageRole, parseRobots,
   parseSitemap, postingRole, robotsAllows, siteOf,
 } from './site.js';
 
@@ -137,9 +137,11 @@ line two"}</script>`;
   it('turns JobPosting data into a role, and spots expired ones', () => {
     const role = postingRole(posting(), 'https://acme.com/jobs/1', NOW);
     expect(role).toMatchObject({
-      title: 'Backend Engineer', company: 'Acme', location: 'Pune, MH, IN', type: 'Full time', posted: '2026-12-01',
+      title: 'Backend Engineer', company: 'Acme', location: 'Pune, MH, India', type: 'Full time', posted: '2026-12-01',
       url: 'https://acme.com/jobs/1', apply_url: 'https://acme.com/jobs/1', method: 'jsonld', remote: false,
     });
+    expect(role.places).toContain('india'); // the place "india" matches a country code
+    expect(['IN', 'IND', 'GB', 'India', 'XX', 'Remote', ''].map(countryName)).toEqual(['India', 'India', 'United Kingdom', 'India', 'XX', 'Remote', '']);
     expect(role.description).toBe('Build & run APIs.\n\n• Node\n• SQL');
     expect(postingRole(posting({ validThrough: '2026-11-30' }), 'https://acme.com/jobs/1', NOW)).toEqual({ expired: true });
     expect(postingRole(posting({ title: '' }), 'https://acme.com/jobs/1', NOW)).toBe(null);
