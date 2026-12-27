@@ -7,7 +7,7 @@ const POINTS = [
   ['🤲', 'Share a job', `Seen an opening? Send it on the Share a job page. Every shared job is checked before it goes live, and you can choose to be credited with your first name.`],
   ['🎉', 'Success stories', `Found work through ${SITE_NAME}? Share your story on the Stories page. Every story is reviewed before it appears, shows only a first name (or Anonymous), and never includes contact details.`],
   ['💬', 'Tell us what you think', `Ideas, problems or kind words: send them from the Feedback page. Leave an email or phone number only if you'd like a reply; only the ${SITE_NAME} team sees it.`],
-  ['💛', 'Free, and private', `${SITE_NAME} is a free initiative to help jobseekers. No ads, no sign-up and no tracking: the site stores nothing about you, except what you choose to send us (like a story, or a contact for a reply).`],
+  ['💛', 'Free, and private', `${SITE_NAME} is a free initiative to help jobseekers. No ads, no sign-up and no tracking cookies: the site stores nothing about you, except what you choose to send us (like a story, or a contact for a reply). We only count visits and page speed anonymously (Vercel Web Analytics), without cookies or anything that identifies you.`],
 ];
 
 export default function About() {
