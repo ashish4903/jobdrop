@@ -3,7 +3,8 @@
 Free job openings in one place: search, filter, apply, and share any opening with one link
 instead of forwarding text and images across WhatsApp groups.
 
-- No ads, no sign-up and no tracking. The site stores nothing about visitors.
+- No ads, no sign-up and no tracking cookies. The site stores nothing about visitors; visits and
+  page speed are counted anonymously (see "Visitor analytics").
 - Each opening is added by hand from a public post and links back to it.
 - Openings disappear by themselves after their last date to apply.
 
@@ -233,6 +234,22 @@ per host, only public `https` pages with each redirect checked again, 15 seconds
 `/api/feeds` calls only those fixed API hosts (for Workday, `<company>.wdN.myworkdayjobs.com`), with a checked company name, and sends back at
 most 150 roles. The `sources` and `feed_skips` tables can only be read or changed by the admin,
 and `feed_roles` can only be read by the admin (the bot writes it through `bot_save`).
+
+## Visitor analytics
+
+Free on Vercel's Hobby plan: **Web Analytics** (page views, visitors, top pages, referrers,
+countries, devices; 50,000 events a month) and **Speed Insights** (real visitors' page speed;
+10,000 data points over 30 days). Both are cookieless, collect no personal data and load from the
+site's own `/_vercel/` path, so the Content-Security-Policy is unchanged.
+
+Before anything is sent, `src/lib/analytics.js` drops the `/admin` pages and removes everything
+from the address except the list filters (`type`, `mode`, `exp`, `cat`, `loc`, `soon`, `sort`) and
+`utm_source`/`utm_medium`/`utm_campaign`. Search words and text shared to `/share` are never sent.
+Custom events aren't used (they're not part of the Hobby plan).
+
+**Turn it on once:** Vercel dashboard → the `jobdrop` project → **Analytics** → **Enable**, and
+**Speed Insights** → **Enable**. Data appears after the next deploy. If a month's events run out,
+Vercel pauses collection for a few days; the site itself is unaffected.
 
 ## Feedback
 
